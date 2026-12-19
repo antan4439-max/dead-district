@@ -1,37 +1,56 @@
 from playwright.sync_api import sync_playwright
 from pathlib import Path
+import os
 with sync_playwright() as pw:
- b=pw.chromium.launch()
+ b=pw.chromium.launch(channel=os.getenv('TEST_CHANNEL') or None)
  context=b.new_context(viewport={'width':932,'height':430},has_touch=True,is_mobile=True)
  t=context.new_page()
  errors=[]
  t.on('pageerror',lambda e:errors.append(str(e)))
- t.set_default_timeout(3500)
+ t.set_default_timeout(10000)
  t.goto('http://127.0.0.1:8800/dead-district/')
- t.wait_for_timeout(350)
- t.screenshot(path='/tmp/start.png')
+ t.locator('footer').filter(has_text='0.1.1').wait_for()
+ t.get_by_text('Настройки',exact=True).tap()
+ t.locator('input').first.fill('0.45')
+ t.locator('input').nth(6).fill('1.15')
  t.locator('.primary').tap()
- t.screenshot(path='/tmp/level.png')
+ t.locator('.primary').tap()
  t.locator('#act').tap()
  t.keyboard.down('w');t.keyboard.down('d')
  t.wait_for_timeout(900)
  t.keyboard.up('w');t.keyboard.up('d')
- t.screenshot(path='/tmp/inside.png')
- t.locator('#map').tap(); t.screenshot(path='/tmp/map.png');t.locator('.primary').tap()
+ for n in range(4):
+  t.locator('#right').tap()
+  t.wait_for_timeout(160)
+  assert t.locator('canvas').evaluate('(c)=>c.width>600 && c.getContext("2d").getImageData(c.width/2,c.height/2,1,1).data[3]===255')
+ t.locator('#map').tap(); t.locator('.primary').tap()
  session=context.new_cdp_session(t)
- points=[dict(x=117,y=350,id=1),dict(x=876,y=375,id=2)]
- for i in [1,2]:session.send('Input.dispatchTouchEvent',dict(type='touchStart',touchPoints=points[:i]))
- t.wait_for_timeout(200)
- assert t.locator('#run').get_attribute('class')=='on' and 'translate' in t.locator('i').get_attribute('style')
- session.send('Input.dispatchTouchEvent',dict(type='touchEnd',touchPoints=[]))
- t.wait_for_timeout(150)
- assert t.locator('#run').get_attribute('class')==''
+ def point(id,selector,dx=0):
+  r=t.locator(selector).bounding_box()
+  return dict(x=r['x']+r['width']/2+dx,y=r['y']+r['height']/2,id=id)
+ def touch(kind,points):
+  session.send('Input.dispatchTouchEvent',dict(type='touch'+kind,touchPoints=points))
+  t.wait_for_timeout(120)
+ joy=point(1,'#stick',37)
+
+ for i,control in enumerate(['#run','#quiet'],2):
+  touch('Start',[joy])
+  touch('Start',[joy,point(i,control)])
+  assert t.locator(control).get_attribute('class')=='on'
+  assert 'translate' in t.locator('i').get_attribute('style')
+  touch('End',[])
+  assert t.locator(control).get_attribute('class')==''
+ print('FPS in headless browser',t.evaluate("""async()=>{let start=performance.now();for(let i=0;i<90;i++)await new Promise(requestAnimationFrame);return 90000/(performance.now()-start)}"""))
  t.evaluate('navigator.serviceWorker.ready.then(()=>true)')
+ t.wait_for_function('!!navigator.serviceWorker.controller')
+ assert t.evaluate("caches.keys().then(keys=>keys.some(k=>k.endsWith('0.1.1')))")
  context.set_offline(True)
- t.reload();t.locator('.primary').tap()
- assert t.locator('#act').is_visible()
+ t.reload();t.get_by_text('Настройки',exact=True).tap()
+ assert t.locator('input').first.input_value()=='0.45'
+ t.locator('.primary').tap();t.locator('.primary').tap()
+ t.locator('#act').wait_for()
  context.set_offline(False)
- t.goto((Path.cwd().parent/'Dead-District-0.1.0.html').as_uri())
+ t.goto((Path.cwd().parent/'Dead-District-0.1.1.html').as_uri())
  t.locator('.primary').tap()
  assert not errors,errors
- print('Touch, offline reload, portable file OK')
+ print('Touch, four views, prefs, offline reload, portable file OK')

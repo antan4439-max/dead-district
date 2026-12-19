@@ -12,3 +12,14 @@ jobs:
           node-version: 22
       - run: python3 portable.py
       - run: node --test
+      - name: Mobile viewport and offline regression
+        env:
+          TEST_CHANNEL: chrome
+        run: |
+          python3 -m venv "$RUNNER_TEMP/qa"
+          source "$RUNNER_TEMP/qa/bin/activate"
+          pip install -q playwright==1.51.0
+          mkdir -p "$RUNNER_TEMP/www/dead-district"
+          cp -r index.html manifest.webmanifest icon-*.png style.css src sw.js "$RUNNER_TEMP/www/dead-district/"
+          python3 -m http.server 8800 --bind 127.0.0.1 --directory "$RUNNER_TEMP/www" &
+          python3 tests/browser.py

@@ -8,12 +8,12 @@
 <body>
 <canvas></canvas>
 <main id="hud" hidden>
-<header><button id="pause" aria-label="Пауза">Ⅱ</button><button id="map">Карта</button><span id="goal"></span></header>
+<header><button id="pause" aria-label="Пауза">Ⅱ</button><button id="map">Карта</button><nav><button id="left" aria-label="Поворот влево">↶</button><button id="right" aria-label="Поворот вправо">↷</button><button id="minus">−</button><button id="reset">1×</button><button id="plus">+</button></nav><span id="goal"></span></header>
 <div id="stick"><i></i></div>
 <button id="run">Бег</button><button id="quiet">Тише</button><button id="act" hidden></button>
 <div id="msg" role="status"></div>
 </main>
 <section id="panel"></section>
-<aside>Поверни телефон горизонтально</aside>
+<button id="update" hidden>Есть обновление</button><aside>Поверни телефон горизонтально</aside>
 <script type="module" src="src/game.js"></script>
 </body></html>

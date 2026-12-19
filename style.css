@@ -30,3 +30,14 @@ i{border-radius:50%;width:48px;height:48px;background:#d7dfcd9c;border:2px solid
 .row{display:flex;gap:5vw;align-items:center}
 @media(orientation:portrait){aside{display:grid!important;place-items:center;background:#111b20;text-align:center}}
 @media(max-height:360px){p{margin:2vh 0}#stick{width:102px;height:102px}button{padding:0 10px}}
+nav{display:flex;gap:3px;margin:auto}
+nav button{padding:0;width:44px;font-size:21px}
+#reset{font-size:14px}
+#goal{margin-left:0}
+.options{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1.2vh 6vw;width:min(78vw,700px);margin:2vh 0}
+.options label{font:bold 13px monospace}
+.options output{float:right;color:#f7b264}
+.options input{display:block;width:100%;margin:0;height:clamp(20px,7vh,38px);accent-color:#ed9851}
+#update{position:fixed;bottom:var(--bottom);left:50%;transform:translateX(-50%);background:#f9b865;color:#162120}
+@media(max-width:720px){header{gap:2px}header button,header span{padding:0 6px}nav button{width:37px}section button{padding:0 8px;font-size:12px}}
+@media(max-height:400px){.options{gap:.5vh 5vw}.options input{height:6vh}section p{font-size:13px;margin:2vh 0}section button{min-height:40px}}

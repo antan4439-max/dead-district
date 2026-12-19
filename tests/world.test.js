@@ -4,7 +4,7 @@ import {fresh,sites,free,move,use,near,size} from '../src/world.js'
 test('Границы и стены',()=>{
  const p=fresh()
  assert.ok(free(p,p.x,p.y))
- for(const xy of [[0,2],[4.5,6],[6.5,7.5],[size,7],[11.5,14.5]])assert.ok(!free(p,...xy))
+ for(const xy of [[0,2],[4.1,6],[6.5,7.5],[size,7],[11.5,14.5]])assert.ok(!free(p,...xy))
 })
 test('Каждая дверь блокирует проход и не закрывается на игроке',()=>{
  for(const s of sites){
