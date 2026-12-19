@@ -3,7 +3,7 @@ import os,statistics
 from playwright.sync_api import sync_playwright
 with sync_playwright() as pw:
  b=pw.chromium.launch(channel=os.getenv('TEST_CHANNEL') or None)
- for directory in ['upgrade','dead-district']:
+ for directory in ['baseline','dead-district']:
   ctx=b.new_context(viewport={'width':932,'height':430},service_workers='block')
   t=ctx.new_page()
   t.goto('http://127.0.0.1:8800/'+directory+'/')
@@ -37,7 +37,8 @@ with sync_playwright() as pw:
   const {draw,cacheStats}=await import('./src/art.js')
   const {fresh,move,free}=await import('./src/world.js')
   const {defaults}=await import('./src/audio.js')
-  const p={...fresh(),x:8.5,y:8}
+  const p={...fresh(),x:7.5,y:9.5}
+  while(!cacheStats().warm)await new Promise(requestAnimationFrame)
   const sizes=[]
   for(let pass=0;pass<3;pass++){
    for(const z of [-1,0,1])for(let q=0;q<4;q++){

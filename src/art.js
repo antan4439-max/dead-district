@@ -482,5 +482,5 @@ export function draw(p,t,moving,quiet,settings,dt){
 export function cacheStats(){
  let bytes=pages.reduce((total,page)=>total+page.img.width*page.img.height*4,0)
  for(const img of sprites.values())bytes+=img.width*img.height*4
- return {bytes,sprites:sprites.size,views:views.size,tiles:patches.size}
+ return {bytes,warm:warmCursor>=4*size*size,sprites:sprites.size,views:views.size,tiles:patches.size}
 }
