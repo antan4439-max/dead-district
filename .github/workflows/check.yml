@@ -7,6 +7,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -23,3 +25,6 @@ jobs:
           cp -r index.html manifest.webmanifest icon-*.png style.css src sw.js "$RUNNER_TEMP/www/dead-district/"
           python3 -m http.server 8800 --bind 127.0.0.1 --directory "$RUNNER_TEMP/www" &
           python3 tests/browser.py
+          mkdir -p "$RUNNER_TEMP/www/upgrade"
+          git archive a722cc270b7391efe4a6a128e0769f62f936879e | tar -x -C "$RUNNER_TEMP/www/upgrade"
+          python3 tests/upgrade.py

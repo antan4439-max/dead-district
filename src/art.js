@@ -125,7 +125,7 @@ function sedan(x,y,q,paint){
  c.save();c.translate(x,y)
  if(q%2)c.scale(-1,1)
  const front=q<2
- if(!front)c.translate(0,0)
+
  const body=paint?'#8f5040':'#526e72',edge=paint?'#c47a56':'#859b98'
  poly('#111a2099',-33,-4,-12,-15,33,6,12,17)
  // Axles share a single sprite anchored at the centre of both parking cells.
@@ -326,15 +326,23 @@ export function draw(p,t,moving,quiet,settings,dt){
   }
   glow(x,y,96,p.z<0?'#ecd48833':'#f0c69922')
  }
+ const current=sites.find(s=>inside(s,p.x,p.y))
  const player=footprint({...p,w:.4,d:.4},q)
  function paint(rows,withHero,s=null){
-  let pending=withHero
+  // Place the actor after all overlapping predecessors, including wide roofs.
+  let pending=withHero,lastBehind=-1
+  if(withHero)for(let i=0;i<rows.length;i++){
+   const row=rows[i],bounds=footprint(row,q)
+   if(before(bounds,player))lastBehind=i
+  }
+  let index=-1
   for(const o of rows){
+   index++
    const [u,v]=project(o.x,o.y,q),x=a+u,y=b+v
    const house=o.type==='house',extent=house?165:48
    const inView=house&&inside(sites[o.site],p.x,p.y)
    const f=footprint(o,q)
-   if(pending&&!inView&&(before(player,f)||(!before(f,player)&&player.a+player.b<f.a+f.b))){
+   if(pending&&index>lastBehind&&!inView&&(before(player,f)||(!before(f,player)&&player.a+player.b<f.a+f.b))){
     hero(p,moving,quiet,t,q);pending=false
    }
    if(x< -extent||x>W+extent||y< -extent||y>H+extent+88)continue
@@ -356,7 +364,7 @@ export function draw(p,t,moving,quiet,settings,dt){
     }
     continue
    }
-   if(o.side&&s&&inside(s,p.x,p.y)){
+   if(o.side&&s===current&&s){
     const [sx,sy]=rotate(s.x+4,s.y+3.5,q)
     {
      const isFront=(q%2?o.d:o.w)<1?f.a>sx:f.b>sy
@@ -369,7 +377,7 @@ export function draw(p,t,moving,quiet,settings,dt){
   }
   if(pending)hero(p,moving,quiet,t,q)
  }
- paint(scene.items,true)
+ paint(scene.items,!current)
  rect(0,0,W,H,p.z<0?'#08152e50':'#09253b24')
  if(settings.fx>0){
   const shade=c.createRadialGradient(X,Y,H*.22,X,Y,W*.6)
@@ -377,7 +385,7 @@ export function draw(p,t,moving,quiet,settings,dt){
  }
  if(settings.rain&&!p.z)for(let i=0;i<[25,65,112][settings.fx];i++){
   const y=(i*67+t*150)%H,x=((i*113-y*.3)%W+W)%W
-  if(sites.some(s=>inside(s,p.x,p.y))&&Math.abs(x-X)+2*Math.abs(y-Y)<135)continue
+  if(current&&Math.abs(x-X)+2*Math.abs(y-Y)<135)continue
   rect(x,y,.5,3,'#cce2f433')
  }
 }

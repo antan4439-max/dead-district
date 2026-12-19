@@ -8,6 +8,15 @@ with sync_playwright() as pw:
  errors=[]
  t.on('pageerror',lambda e:errors.append(str(e)))
  t.set_default_timeout(10000)
+ t.add_init_script("""{
+  const Original=window.AudioContext
+  window.AudioContext=class extends Original{
+   constructor(){super(); window.soundTest=this; window.gains=[]; window.filters=[];window.shots=0}
+   createGain(){const g=super.createGain();gains.push(g);return g}
+   createBiquadFilter(){const f=super.createBiquadFilter();filters.push(f);return f}
+   createOscillator(){window.shots++;return super.createOscillator()}
+  }
+ }""")
  t.goto('http://127.0.0.1:8800/dead-district/')
  t.locator('footer').filter(has_text='0.1.1').wait_for()
  t.get_by_text('Настройки',exact=True).tap()
@@ -15,10 +24,20 @@ with sync_playwright() as pw:
  t.locator('input').nth(6).fill('1.15')
  t.locator('.primary').tap()
  t.locator('.primary').tap()
+ t.wait_for_function("soundTest.state==='running' && filters[0].frequency.value>5000 && Math.abs(gains[0].gain.value-.45)<.01")
  t.locator('#act').tap()
+ t.wait_for_function("document.querySelector('#act').textContent==='Закрыть'")
+ baseline=t.evaluate('shots')
  t.keyboard.down('w');t.keyboard.down('d')
  t.wait_for_timeout(900)
  t.keyboard.up('w');t.keyboard.up('d')
+ t.wait_for_function("filters[0].frequency.value<1500")
+ assert t.evaluate('shots')>baseline
+ t.evaluate("window.dispatchEvent(new Event('blur'))")
+ t.wait_for_function("soundTest.state==='suspended'")
+ t.locator('.primary').tap()
+ t.wait_for_function("soundTest.state==='running'")
+ print('Audio unlock, master, indoor rain filter, movement, pause and recovery OK')
  for n in range(4):
   t.locator('#right').tap()
   t.wait_for_timeout(160)
