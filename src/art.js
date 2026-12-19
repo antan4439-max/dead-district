@@ -34,7 +34,7 @@ const colors={paving:'#797d76',grass:'#48563d',soil:'#715e47',asphalt:'#464b4f',
 // A single atlas keeps unique procedural detail without four full terrain canvases.
 // Rotation only affects paving/floors and painted road stripes.
 const patches=new Map(),layers=new Map(),views=new Map()
-let atlas,atlasCtx
+const pages=[]
 function terrain(q){
  if(layers.has(q))return layers.get(q)
  const rows=[]
@@ -44,7 +44,7 @@ function terrain(q){
   const key=(i*size+j)*4+variant
   if(!patches.has(key)){
    const n=patches.size
-   patches.set(key,{sx:(n%40)*84,sy:Math.floor(n/40)*44,ready:false})
+   patches.set(key,{page:n>>6,sx:(n%8)*84,sy:((n>>3)%8)*44,ready:false})
   }
   rows.push({i,j,x,y,q,kind,patch:patches.get(key)})
  }
@@ -53,12 +53,11 @@ function terrain(q){
 }
 function bake({i,j,x,y,q,kind,patch}){
  if(patch.ready)return
- if(!atlas){
-  for(let n=0;n<4;n++)terrain(n)
-  atlas=texture(40*42,Math.ceil(patches.size/40)*22)
-  atlasCtx=c;c=main
+ if(!pages[patch.page]){
+  const img=texture(8*42,8*22)
+  pages[patch.page]={img,ctx:c}
  }
- c=atlasCtx
+ c=pages[patch.page].ctx
  seed=31+i*3845+j*225
  c.save();c.translate(patch.sx/2+21,patch.sy/2+11)
   poly(colors[kind],0,-10.25,20.5,0,0,10.25,-20.5,0);c.clip()
@@ -92,11 +91,17 @@ function bake({i,j,x,y,q,kind,patch}){
  c.restore();c=main;patch.ready=true
 }
 function paintFloor(a,b,q){
- for(const row of terrain(q)){
+ const rows=terrain(q)
+ // Finish all writes before sampling any page to avoid copy-on-write snapshots.
+ for(const row of rows){
+  if(row.patch.ready)continue
+  const x=a+row.x,y=b+row.y
+  if(x>=-21&&x<=W+21&&y>=-11&&y<=H+11)bake(row)
+ }
+ for(const row of rows){
   const x=a+row.x-21,y=b+row.y-11
   if(x>W||y>H||x< -42||y< -22)continue
-  if(!row.patch.ready)bake(row)
-  c.drawImage(atlas,row.patch.sx,row.patch.sy,84,44,x,y,42,22)
+  c.drawImage(pages[row.patch.page].img,row.patch.sx,row.patch.sy,84,44,x,y,42,22)
  }
 }
 let warmCursor=0
@@ -379,6 +384,7 @@ export function draw(p,t,moving,quiet,settings,dt){
  if(Math.abs(settings.zoom-zoomed)>.012)resize(settings.zoom)
  const [px,py]=project(p.x,p.y,q),a=round(X-px),b=round(Y-py)
  rect(0,0,W,H,'#19252a')
+ warm()
  if(!p.z)paintFloor(a,b,q)
  else{
   const [u,v]=project(8,8.5,q)
@@ -457,10 +463,9 @@ export function draw(p,t,moving,quiet,settings,dt){
   }
   rect(x,y,.5,3,'#cce2f433')
  }
- warm()
 }
 export function cacheStats(){
- let bytes=atlas?atlas.width*atlas.height*4:0
+ let bytes=pages.reduce((total,page)=>total+page.img.width*page.img.height*4,0)
  for(const img of sprites.values())bytes+=img.width*img.height*4
  return {bytes,sprites:sprites.size,views:views.size,tiles:patches.size}
 }
