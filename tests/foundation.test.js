@@ -56,3 +56,10 @@ test('Six materials, independent AI radii, cadence and preferences',()=>{
  globalThis.localStorage={getItem:k=>map.get(k),setItem:(k,v)=>map.set(k,v)}
  save({...settings,angle:3});assert.equal(preferences().angle,3)
 })
+import {coversPlayer} from '../src/camera.js'
+test('A parked car below the player stays opaque where only tall scenery can overlap',()=>{
+ assert.equal(coversPlayer('car',0,64),false)
+ assert.equal(coversPlayer('tree',0,64),true)
+ assert.equal(coversPlayer('car',0,19),true)
+ assert.equal(coversPlayer('car',0,-2),false)
+})

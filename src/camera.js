@@ -26,3 +26,9 @@ export function order(items,q){
  rows.forEach(visit)
  return result
 }
+// Screen-space bounds above each ground anchor, in logical pixels.
+const silhouettes={tree:[22,74],wall:[13,42],window:[13,42],door:[16,42],shelf:[16,35],lamp:[5,53],car:[30,29]}
+export function coversPlayer(type,dx,dy){
+ const bounds=silhouettes[type]
+ return !!bounds&&dy>0&&dy<bounds[1]-1&&Math.abs(dx)<bounds[0]+5
+}

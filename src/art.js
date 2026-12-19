@@ -1,5 +1,5 @@
 import {sites,size,objects,inside,rotate,surface} from './world.js'
-import {project,order,footprint,before} from './camera.js'
+import {project,order,footprint,before,coversPlayer} from './camera.js'
 const canvas=document.querySelector('canvas'), main=canvas.getContext('2d')
 let c=main, W,H,X,Y,seed=42,ground,angle=-1,zoomed=1,scene
 const sprites=new Map(), fade=[1,1,1,1]
@@ -177,7 +177,7 @@ function prop(o,x,y,p,q){
  case 'stairs':
   for(let n=0;n<7;n++){
    const [a,b]=project(16,16+(n-3)*.125,q)
-   block(x+a-8,y+b-4,q%2?2.5:16,q%2?16:2.5,o.to>o.z?n*2+1:1,'#ac9473','#60412e','#715742')
+   block(x+a-8,y+b-4,q%2?2.5:16,q%2?16:2.5,o.to>o.z?n*2+1:1,o.to>o.z?'#ac9473':['#ae9574','#948067','#7a6854','#665748','#504439','#382f29','#241f1c'][n],'#60412e','#715742')
   }
   rect(x-5,y-25,10,10,'#142326');line(x-3,y-20,x,y-(o.to>o.z?23:17),'#ffc369',1)
   line(x+3,y-20,x,y-(o.to>o.z?23:17),'#ffc369',1);break
@@ -371,7 +371,7 @@ export function draw(p,t,moving,quiet,settings,dt){
      if(isFront)c.globalAlpha=.12+.7*fade[o.site]
     }
    }
-   if(Math.abs(x-X)<23&&y>Y&&y<Y+72&&['tree','wall','window','shelf','lamp','door','car'].includes(o.type))c.globalAlpha=Math.min(.25,c.globalAlpha)
+   if(coversPlayer(o.type,x-X,y-Y))c.globalAlpha=Math.min(.25,c.globalAlpha)
    sprite(o,x,y,p,q);c.globalAlpha=1
    if(o.type==='box'&&!p.found[o.site])marker(x,y-22,t)
   }
@@ -385,7 +385,11 @@ export function draw(p,t,moving,quiet,settings,dt){
  }
  if(settings.rain&&!p.z)for(let i=0;i<[25,65,112][settings.fx];i++){
   const y=(i*67+t*150)%H,x=((i*113-y*.3)%W+W)%W
-  if(current&&Math.abs(x-X)+2*Math.abs(y-Y)<135)continue
+  if(current){
+   const wx=(x-a)/40+(y-b)/20,wy=(y-b)/20-(x-a)/40
+   const [rx,ry]=rotate(wx,wy,-q)
+   if(inside(current,rx+16,ry+16))continue
+  }
   rect(x,y,.5,3,'#cce2f433')
  }
 }
