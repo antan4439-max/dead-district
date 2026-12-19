@@ -1,0 +1,10 @@
+const prefix='district-'+self.registration.scope+'-', cacheName=prefix+'0.1.0'
+const assets=['./','./index.html','./style.css','./src/world.js','./src/art.js','./src/game.js','./manifest.webmanifest','./icon-180.png','./icon-192.png','./icon-512.png']
+self.addEventListener('install',e=>e.waitUntil(caches.open(cacheName).then(cache=>cache.addAll(assets))))
+self.addEventListener('activate',e=>e.waitUntil((async()=>{
+ for(const id of await caches.keys())if(id.startsWith(prefix)&&id!==cacheName)await caches.delete(id)
+ await self.clients.claim()
+})()))
+self.addEventListener('fetch',e=>{
+ if(e.request.method==='GET')e.respondWith(caches.open(cacheName).then(async cache=>(await cache.match(e.request,{ignoreSearch:true}))||fetch(e.request)))
+})
