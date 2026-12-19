@@ -1,10 +1,12 @@
+import {standard} from './actions.js'
 import {rotate,surface} from './world.js'
-export const defaults={master:.75,music:.38,ambient:.55,effects:.8,ui:.55,sensitivity:1,zoom:1,angle:0,fx:2,rain:true}
+export const defaults={master:.75,music:.38,ambient:.55,effects:.8,ui:.55,sensitivity:1,zoom:1,angle:0,fx:2,rain:true,interface:'auto',stickSize:1,buttonSize:1,opacity:1,quietToggle:false,runToggle:false}
 const prefsKey='dead-district.preferences'
 export function preferences(){
- const values={...defaults}
+ const values={...defaults,bindings:standard()}
  try{
   const saved=JSON.parse(localStorage.getItem(prefsKey))
+  if(saved?.bindings&&Object.keys(values.bindings).every(k=>typeof saved.bindings[k]==='string'))Object.assign(values.bindings,saved.bindings)
   for(const key in defaults)if(typeof saved?.[key]===typeof defaults[key])values[key]=saved[key]
  }catch{}
  return values

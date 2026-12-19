@@ -41,3 +41,28 @@ nav button{padding:0;width:44px;font-size:21px}
 #update{position:fixed;bottom:var(--bottom);left:50%;transform:translateX(-50%);background:#f9b865;color:#162120}
 @media(max-width:720px){header{gap:2px}header button,header span{padding:0 6px}nav button{width:37px}section button{padding:0 8px;font-size:12px}}
 @media(max-height:400px){.options{gap:.5vh 5vw}.options input{height:6vh}section p{font-size:13px;margin:2vh 0}section button{min-height:40px}}
+#hud[data-mode=desktop] :is(#stick,#run,#quiet){display:none}
+#hud[data-mode=desktop] #act{right:50%;transform:translateX(50%);bottom:calc(var(--bottom) + 52px);min-height:36px;font-size:13px;background:#111b20ed;color:#ffc582}
+#stick{width:calc(124px * var(--stick,1));height:calc(124px * var(--stick,1))}
+#stick i{width:calc(48px * var(--stick,1));height:calc(48px * var(--stick,1))}
+#run,#quiet,#stick{opacity:var(--alpha,1)}
+#run,#quiet{transform-origin:bottom right;transform:scale(var(--buttons,1))}
+#quiet{right:calc(var(--right) + 80px * var(--buttons,1))}
+#act{bottom:calc(var(--bottom) + 82px * var(--buttons,1))}
+#update{bottom:auto;top:calc(65px + env(safe-area-inset-top));left:auto;right:var(--right);transform:none}
+section.options{display:flex;width:100%;margin:0;gap:8px;align-items:flex-start;background:#091215eb;padding:0 var(--right) 0 var(--left)}
+.settings{display:flex;width:min(100%,1080px);height:min(75vh,530px);gap:3vw}
+#tabs{display:flex;flex-direction:column;justify-content:center;flex-shrink:0}
+#tabs button{text-align:left}
+#prefs,#prefs *:not(input){touch-action:pan-y}
+#prefs{flex:1;overflow-y:auto;overscroll-behavior:contain;padding:8px 8px 10px 0;align-self:center;max-height:100%}
+#prefs p{font-size:14px;line-height:1.4;margin:8px 0 12px}
+#prefs .options{width:100%;gap:12px 4vw}
+#prefs label{font-size:13px}
+#prefs button,.settings button{font-size:12px;min-height:36px;text-transform:none;letter-spacing:.3px}
+.binds{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:2px 20px}
+.binds div{border-top:1px solid #ffffff24;font-size:14px}
+.binds button{margin-left:8px;color:#ffbe72;padding:0 10px;min-width:42px}
+#feedback{color:#f3be80}
+@media(max-width:800px){.settings{gap:10px}.binds{gap:0 6px}.binds div{font-size:12px}#prefs label{font-size:11px}#prefs button{padding:0 8px}}
+@media(max-height:360px){#stick{width:calc(102px * var(--stick,1));height:calc(102px * var(--stick,1))}#tabs button{min-height:30px}}

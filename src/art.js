@@ -1,7 +1,7 @@
 import {sites,size,objects,inside,rotate,surface} from './world.js'
 import {project,order,footprint,before,coversPlayer} from './camera.js'
 const canvas=document.querySelector('canvas'), main=canvas.getContext('2d')
-let c=main, W,H,X,Y,seed=42,ground,angle=-1,zoomed=1,scene
+let c=main, W,H,X,Y,seed=42,zoomed=1,scene
 const sprites=new Map(), fade=[1,1,1,1]
 const rnd=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)>>>8)/16777216
 const round=n=>Math.round(n*2)/2
@@ -31,12 +31,36 @@ function texture(w,h){
  return buffer
 }
 const colors={paving:'#797d76',grass:'#48563d',soil:'#715e47',asphalt:'#464b4f',wood:'#83644a',concrete:'#747a77'}
-function floor(q){
- const buffer=texture(1284,644)
+// A single atlas keeps unique procedural detail without four full terrain canvases.
+// Rotation only affects paving/floors and painted road stripes.
+const patches=new Map(),layers=new Map(),views=new Map()
+let atlas,atlasCtx
+function terrain(q){
+ if(layers.has(q))return layers.get(q)
+ const rows=[]
  for(let i=0;i<size;i++)for(let j=0;j<size;j++){
   const [x,y]=project(i+.5,j+.5,q),kind=surface(i+.5,j+.5)
-  seed=31+i*3845+j*225
-  c.save();c.translate(x+642,y+322)
+  const variant=kind==='asphalt'?(i===15||j===15?q:0):kind==='grass'||kind==='soil'?0:q%2
+  const key=(i*size+j)*4+variant
+  if(!patches.has(key)){
+   const n=patches.size
+   patches.set(key,{sx:(n%40)*84,sy:Math.floor(n/40)*44,ready:false})
+  }
+  rows.push({i,j,x,y,q,kind,patch:patches.get(key)})
+ }
+ layers.set(q,rows)
+ return rows
+}
+function bake({i,j,x,y,q,kind,patch}){
+ if(patch.ready)return
+ if(!atlas){
+  for(let n=0;n<4;n++)terrain(n)
+  atlas=texture(40*42,Math.ceil(patches.size/40)*22)
+  atlasCtx=c;c=main
+ }
+ c=atlasCtx
+ seed=31+i*3845+j*225
+ c.save();c.translate(patch.sx/2+21,patch.sy/2+11)
   poly(colors[kind],0,-10.25,20.5,0,0,10.25,-20.5,0);c.clip()
   rect(-20,-10,40,20,'rgba(9,17,22,'+rnd()*.13+')')
   for(let n=0;n<94;n++){
@@ -65,9 +89,24 @@ function floor(q){
    }
    line(0,10,20*k,0,'#1b242c88')
   }
-  c.restore()
+ c.restore();c=main;patch.ready=true
+}
+function paintFloor(a,b,q){
+ for(const row of terrain(q)){
+  const x=a+row.x-21,y=b+row.y-11
+  if(x>W||y>H||x< -42||y< -22)continue
+  if(!row.patch.ready)bake(row)
+  c.drawImage(atlas,row.patch.sx,row.patch.sy,84,44,x,y,42,22)
  }
- c=main;return buffer
+}
+let warmCursor=0
+function warm(){
+ if(warmCursor>=4*size*size)return
+ const until=performance.now()+1.6
+ do{
+  const cursor=warmCursor++,view=Math.floor(cursor/(size*size))
+  bake(terrain(view)[cursor%(size*size)])
+ }while(warmCursor<4*size*size&&performance.now()<until)
 }
 function foliage(x,y,shrub){
  if(!shrub){
@@ -93,7 +132,7 @@ function wall(o,x,y,p,q){
   block(-10,-5,2,3,35,'#b09876','#715642','#493e30')
   block(10,5,2,3,35,'#b09876','#715642','#493e30')
   block(-10,-37,22,3,3,'#c2af8e','#736659','#554936')
-  block(10,5,1.5,16,30,'#987456',s.color,'#3b342f')
+
   c.restore();return
  }
  block(-10,-6,20,3.2,36,'#c3b796','#695949','#60594d')
@@ -277,31 +316,54 @@ function roof(s,q){
  cube(a,b-42,24,7,'#8e928a','#5f645f','#41474a')
  for(let i=0;i<6;i++)line(a-16+i*3,b-50+i*1.5,a-6+i*3,b-55+i*1.5,'#343f43',1.5)
 }
+// The leaf is visual only. The opening and jambs own physical collisions.
+const swings=new Float32Array(sites.length)
+function leaf(o,x,y,q,amount){
+ const [a,b]=project(16.45,16,q)
+ const [u,v]=project(16.45-.9*Math.cos(amount*Math.PI/2),16+.9*Math.sin(amount*Math.PI/2),q)
+ const l=x+a,r=x+u,base=y+b,end=y+v
+ poly(sites[o.site].color,l,base,l,base-31,r,end-31,r,end)
+ line(l,base-31,r,end-31,'#af987b',1)
+ line(r,end-31,r,end,'#392c25',1)
+ line(l,base-16,r,end-16,'#54342daa',1)
+ rect(r-1,end-14,2,2,'#daa557')
+}
 function sprite(o,x,y,p,q){
  const roofed=o.type==='roof'
- const key=roofed?'r'+o.site:o.type==='door'?'d'+o.site+p.opened[o.site]:o.side?o.side+o.type+o.site:o
- const w=roofed?316:88,h=roofed?184:112,top=roofed?130:88
+ const plant=o.type==='tree'||o.type==='bush'
+ const id=roofed?'roof'+o.site:o.type==='door'?'door'+o.site+(swings[o.site]>.001):o.side?o.side+o.type+o.site:[o.type,o.x,o.y,o.z,o.to].join('/')
+ const key=(plant?'plant':q)+':'+id
+ const w=roofed?316:o.side?56:80,h=roofed?184:plant?98:80,top=roofed?130:plant?80:60
  if(!sprites.has(key)){
   const img=texture(w,h)
   c.translate(w/2,top)
   if(roofed)roof(sites[o.site],q)
+  else if(plant)foliage(0,0,o.type==='bush')
+  else if(o.type==='door')wall(o,0,0,{opened:swings},q)
   else prop(o,0,0,p,q)
   c=main;sprites.set(key,img)
+ }
+ if(plant){
+  const [u,v]=project(16.45,16.15,q)
+  poly('#0f171c66',x-14,y,x,y-7,x+14+u,y+v,x+u,y+7+v)
  }
  c.drawImage(sprites.get(key),round(x-w/2),round(y-top),w,h)
 }
 function prepare(q,z){
- if(q!==angle){
-  angle=q;sprites.clear();ground=floor(q)
- }
+ const key=q+4*z
+ if(views.has(key)){scene=views.get(key);return}
+ const cached=items=>order(items,q).map(o=>{
+  const [u,v]=project(o.x,o.y,q)
+  return {...o,u,v,bounds:footprint(o,q)}
+ })
  const exterior=z?[]:objects.filter(o=>o.site===undefined&&o.type!=='hood').map(o=>o.type==='car'?{...o,x:o.x+.5,w:2,d:1}:o)
  for(const s of sites){
   const l=s.levels.get(z)
   if(!l)continue
-  const items=order([...l.props,...l.edges],q)
+  const items=cached([...l.props,...l.edges])
   exterior.push({type:'house',x:s.x+4,y:s.y+3.5,w:8,d:7,site:s.id,items})
  }
- scene={q,z,items:order(exterior,q)}
+ scene={q,z,items:cached(exterior)};views.set(key,scene)
 }
 export function resize(zoom=1){
  zoomed=zoom
@@ -312,11 +374,12 @@ export function resize(zoom=1){
 }
 export function draw(p,t,moving,quiet,settings,dt){
  const q=settings.angle
+ for(let i=0;i<swings.length;i++)swings[i]=Math.max(0,Math.min(1,swings[i]+(p.opened[i]?1:-1)*dt*7))
  if(!scene||scene.q!==q||scene.z!==p.z)prepare(q,p.z)
  if(Math.abs(settings.zoom-zoomed)>.012)resize(settings.zoom)
  const [px,py]=project(p.x,p.y,q),a=round(X-px),b=round(Y-py)
  rect(0,0,W,H,'#19252a')
- if(!p.z)c.drawImage(ground,a-642,b-322,1284,644)
+ if(!p.z)paintFloor(a,b,q)
  else{
   const [u,v]=project(8,8.5,q)
   const x=a+u,y=b+v
@@ -332,16 +395,16 @@ export function draw(p,t,moving,quiet,settings,dt){
   // Place the actor after all overlapping predecessors, including wide roofs.
   let pending=withHero,lastBehind=-1
   if(withHero)for(let i=0;i<rows.length;i++){
-   const row=rows[i],bounds=footprint(row,q)
+   const row=rows[i],bounds=row.bounds
    if(before(bounds,player))lastBehind=i
   }
   let index=-1
   for(const o of rows){
    index++
-   const [u,v]=project(o.x,o.y,q),x=a+u,y=b+v
+   const x=a+o.u,y=b+o.v
    const house=o.type==='house',extent=house?165:48
    const inView=house&&inside(sites[o.site],p.x,p.y)
-   const f=footprint(o,q)
+   const f=o.bounds
    if(pending&&index>lastBehind&&!inView&&(before(player,f)||(!before(f,player)&&player.a+player.b<f.a+f.b))){
     hero(p,moving,quiet,t,q);pending=false
    }
@@ -372,7 +435,9 @@ export function draw(p,t,moving,quiet,settings,dt){
     }
    }
    if(coversPlayer(o.type,x-X,y-Y))c.globalAlpha=Math.min(.25,c.globalAlpha)
-   sprite(o,x,y,p,q);c.globalAlpha=1
+   sprite(o,x,y,p,q)
+   if(o.type==='door'&&swings[o.site]>.001)leaf(o,x,y,q,swings[o.site])
+   c.globalAlpha=1
    if(o.type==='box'&&!p.found[o.site])marker(x,y-22,t)
   }
   if(pending)hero(p,moving,quiet,t,q)
@@ -392,4 +457,10 @@ export function draw(p,t,moving,quiet,settings,dt){
   }
   rect(x,y,.5,3,'#cce2f433')
  }
+ warm()
+}
+export function cacheStats(){
+ let bytes=atlas?atlas.width*atlas.height*4:0
+ for(const img of sprites.values())bytes+=img.width*img.height*4
+ return {bytes,sprites:sprites.size,views:views.size,tiles:patches.size}
 }

@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {fresh,sites,free,move,use,near,size} from '../src/world.js'
+import {fresh,sites,free,move,use,finishClose,near,size} from '../src/world.js'
 test('Границы и стены',()=>{
  const p=fresh()
  assert.ok(free(p,p.x,p.y))
@@ -14,9 +14,9 @@ test('Каждая дверь блокирует проход и не закры
  assert.ok(use(p,near(p)))
  for(let i=0;i<20;i++)move(p,1,-1,1/60,3)
  assert.ok(Math.abs(p.y-s.door.y)<.001)
- assert.ok(!use(p,near(p)))
+ assert.equal(use(p,near(p)),'pending');assert.ok(p.opened[s.id]);assert.ok(!finishClose(p))
  p.y-=1
- assert.ok(use(p,near(p)))
+ assert.equal(finishClose(p),s.door)
  assert.ok(!p.opened[s.id])
  }
 })

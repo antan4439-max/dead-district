@@ -21,7 +21,9 @@ function level(site,z,floor){
    const o={x:site.x+(along?i+.5:side==='W'?0:8),y:site.y+(!along?i+.5:side==='N'?0:7),
     w:along?1:thickness,d:along?thickness:1,side,z,site:site.id,type:door?'door':(i===2||i===5)&&z>=0?'window':'wall'}
    data.edges.push(o)
-   if(door){data.door=o;data.actions.push(o)}
+   if(door){
+    o.reach=1.55;o.jamb=.05;o.locked=false
+    data.door=o;data.actions.push(o)}
   }
  }
  return data
@@ -74,7 +76,17 @@ export function surface(x,y,z=0){
  return 'grass'
 }
 export const inside=(s,x,y)=>x>=s.x&&x<s.x+8&&y>=s.y&&y<s.y+7
-export const fresh=()=>({x:8.5,y:12.8,z:0,opened:[false,false,false,false],found:[false,false,false,false],face:[1,0],step:0})
+export const fresh=()=>({x:8.5,y:12.8,z:0,closing:null,opened:[false,false,false,false],found:[false,false,false,false],face:[1,0],step:0})
+function overlap(o,x,y){
+ return Math.abs(x-o.x)<o.w/2+.21&&Math.abs(y-o.y)<o.d/2+.21
+}
+export function finishClose(p){
+ if(p.closing==null)return
+ const o=sites[p.closing].door
+ if(!p.z&&overlap(o,p.x,p.y))return
+ p.opened[o.site]=false;p.closing=null
+ return o
+}
 export function free(p,x,y){
  const z=p.z||0
  if(x<.46||y<.46||x>=size-.46||y>=size-.46||z&&!inside(home,x,y))return false
@@ -83,8 +95,11 @@ export function free(p,x,y){
   const l=s.levels.get(z)
   if(!l)continue
   for(const o of l.edges){
-   if(o.type==='door'&&p.opened[s.id])continue
-   if(Math.abs(x-o.x)<o.w/2+.21&&Math.abs(y-o.y)<o.d/2+.21)return false
+   if(o.type==='door'&&p.opened[s.id]){
+    if(Math.abs(x-o.x)>o.w/2-o.jamb-.21&&overlap(o,x,y))return false
+    continue
+   }
+   if(overlap(o,x,y))return false
   }
   if(z)return !l.props.some(o=>o.type!=='stairs'&&Math.abs(x-o.x)<.71&&Math.abs(y-o.y)<.71)
  }
@@ -110,7 +125,7 @@ export function near(p){
   const dist=o=>Math.hypot(o.x-p.x,o.y-p.y)
   const lv=s.levels.get(p.z||0)
   if(!lv)continue
-  if(lv.door&&dist(s.door)<1.55)return s.door
+  if(lv.door&&dist(s.door)<s.door.reach)return s.door
   if(!inside(s,p.x,p.y))continue
   const stair=lv.links.find(o=>dist(o)<.94)
   if(stair)return stair
@@ -122,7 +137,9 @@ export function use(p,o){
  if(o.type==='stairs'){p.z=o.to;p.x=o.x;p.y=o.y;return true}
  if(o.type==='box')p.found[o.site]=true
  else {
-  if(Math.abs(o.x-p.x)<.72&&Math.abs(o.y-p.y)<.30)return false
+  if(o.locked)return false
+  if(p.closing===o.site){p.closing=null;return 'cancel'}
+  if(p.opened[o.site]&&overlap(o,p.x,p.y)){p.closing=o.site;return 'pending'}
   p.opened[o.site]=!p.opened[o.site]
  }
  return true
