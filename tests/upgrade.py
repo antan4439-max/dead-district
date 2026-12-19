@@ -22,10 +22,15 @@ with sync_playwright() as pw:
  t.wait_for_function('navigator.serviceWorker.ready.then(r=>!!r.waiting)')
  t.locator('#update').wait_for()
  t.on('console',lambda msg:print('CONSOLE',msg.text[:150]))
- t.once('dialog',lambda dialog:(print('DIALOG',dialog.message),dialog.accept()))
- with t.expect_navigation(wait_until='load'):
-  t.locator('#update').tap()
- print('AFTER UPDATE',t.evaluate('''async()=>[document.body.innerText,await caches.keys(),(await navigator.serviceWorker.getRegistration())?.waiting?.state,navigator.serviceWorker.controller?.state]'''))
+ # Exercise both choices without a native modal blocking mobile automation.
+ t.evaluate("""()=>{
+  window.confirm=message=>{console.log(message); window.promptSeen=message; return false}
+ }""")
+ t.locator('#update').tap()
+ assert 'Перезапустить' in t.evaluate('window.promptSeen')
+ assert t.evaluate("navigator.serviceWorker.ready.then(r=>!!r.waiting)")
+ t.evaluate("window.confirm=()=>true")
+ t.locator('#update').tap()
  t.locator('footer').filter(has_text='0.1.2').wait_for()
  t.close()
  t=ctx.new_page()

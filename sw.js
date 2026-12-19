@@ -8,4 +8,4 @@ self.addEventListener('activate',e=>e.waitUntil((async()=>{
 self.addEventListener('fetch',e=>{
  if(e.request.method==='GET')e.respondWith(caches.open(cacheName).then(async cache=>(await cache.match(e.request,{ignoreSearch:true}))||fetch(e.request)))
 })
-self.addEventListener('message',e=>{if(e.data==='activate')self.skipWaiting()})
+self.addEventListener('message',e=>{if(e.data==='activate')e.waitUntil(self.skipWaiting())})
