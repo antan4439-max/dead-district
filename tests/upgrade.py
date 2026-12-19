@@ -23,8 +23,8 @@ with sync_playwright() as pw:
  t.locator('#update').wait_for()
  t.on('console',lambda msg:print('CONSOLE',msg.text[:150]))
  t.once('dialog',lambda dialog:(print('DIALOG',dialog.message),dialog.accept()))
- t.locator('#update').tap()
- t.wait_for_timeout(900)
+ with t.expect_navigation(wait_until='load'):
+  t.locator('#update').tap()
  print('AFTER UPDATE',t.evaluate('''async()=>[document.body.innerText,await caches.keys(),(await navigator.serviceWorker.getRegistration())?.waiting?.state,navigator.serviceWorker.controller?.state]'''))
  t.locator('footer').filter(has_text='0.1.2').wait_for()
  t.close()

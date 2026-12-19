@@ -105,9 +105,24 @@ function paintFloor(a,b,q){
  }
 }
 let warmCursor=0
-function warm(){
+function warm(p,q){
  if(warmCursor>=4*size*size)return
  const until=performance.now()+1.6
+ // Prioritize the neighbouring views near the current player before distant streets.
+ if(warmCursor===0&&!warm.queue){
+  warm.queue=[]
+  for(const delta of [2,-1,1]){
+   const view=(q+delta+4)%4
+   const [u,v]=project(p.x,p.y,view)
+   for(const row of terrain(view)){
+    if(Math.abs(row.x-u)<W*.5+22&&Math.abs(row.y-v)<H*.6+12)warm.queue.push(row)
+   }
+  }
+ }
+ while(warm.queue?.length){
+  bake(warm.queue.pop())
+  if(performance.now()>until)return
+ }
  do{
   const cursor=warmCursor++,view=Math.floor(cursor/(size*size))
   bake(terrain(view)[cursor%(size*size)])
@@ -384,7 +399,7 @@ export function draw(p,t,moving,quiet,settings,dt){
  if(Math.abs(settings.zoom-zoomed)>.012)resize(settings.zoom)
  const [px,py]=project(p.x,p.y,q),a=round(X-px),b=round(Y-py)
  rect(0,0,W,H,'#19252a')
- warm()
+ warm(p,q)
  if(!p.z)paintFloor(a,b,q)
  else{
   const [u,v]=project(8,8.5,q)

@@ -55,3 +55,19 @@ test('Diagonal speed, independent holds, touch toggles and clearing input',()=>{
  assert.ok(input.sample().run)
  input.reset();assert.deepEqual(input.sample(),{h:0,v:0,run:false,quiet:false})
 })
+test('A held joystick survives an interaction and simultaneous camera pinch',()=>{
+ const events={},ui={},noop=()=>{}
+ globalThis.window={addEventListener:(name,fn)=>events[name]=fn}
+ const el=id=>ui[id]??={firstChild:{style:{}},getBoundingClientRect:()=>({left:0,top:0,width:120,height:120}),setPointerCapture(){}}
+ const p=fresh()
+ let zoom=1
+ const input=controls(el,{sensitivity:1,zoom:1},id=>{if(id==='act')use(p,near(p))},v=>zoom=v)
+ const down=(name,pointerId,clientX,clientY)=>ui[name].onpointerdown({target:ui[name],pointerType:'touch',pointerId,clientX,clientY,preventDefault:noop})
+ down('stick',1,100,20);down('run',2);down('act',3)
+ events.pointerup({pointerId:3})
+ assert.ok(p.opened[0]&&input.sample().run)
+ down('hud',4,300,120);down('hud',5,400,120)
+ ui.hud.onpointermove({pointerId:5,clientX:440,clientY:120})
+ assert.equal(zoom,1.4)
+ assert.ok(input.sample().h>0&&input.sample().v<0)
+})
