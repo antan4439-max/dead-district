@@ -214,6 +214,7 @@ function command(id){
  if(state!=='play')return
  if(!p.hp)return
  if(id==='attack'||id==='push'){
+  if(mouse&&!mobile)aim(...mouse)
   if(!attack(p,id==='push')&&!p.swing)message('Переведи дух',700)
  }
  if(id==='act')interact()
@@ -231,12 +232,12 @@ hud.oncontextmenu=e=>e.preventDefault()
 hud.addEventListener?.('pointermove',e=>{
  if(e.pointerType==='mouse')mouse=[e.clientX-innerWidth*.5,e.clientY-innerHeight*.56]
 })
-hud.addEventListener?.('pointerdown',e=>{
- if(e.target!==hud||e.pointerType!=='mouse'||!p.hp)return
+hud.addEventListener?.('mousedown',e=>{
+ if(e.target!==hud||e.sourceCapabilities?.firesTouchEvents||!p.hp)return
  mouse=[e.clientX-innerWidth*.5,e.clientY-innerHeight*.56]
  aim(...mouse)
- if(e.button===2)stance=true
- if(e.button===0)command('attack')
+ if(e.button===2)stance=resolve(bindings,'Mouse2')==='stance'
+ if(e.button===0)command(resolve(bindings,'Mouse0'))
 })
 window.addEventListener('mouseup',e=>{if(e.button===2)stance=false})
 $('push').onpointerdown=e=>{e.preventDefault();command('push')}
@@ -307,7 +308,7 @@ function frame(ms){
   p.aiming=stance||keys.has(bindings.stance)||!!touchAim
   if(touchAim)aim(...touchAim.delta)
   else if(mouse&&!mobile&&(p.aiming||p.swing))aim(...mouse)
-  if(p.swing&&!p.swing.dir&&!mouse&&p.swing.initial)p.face=p.swing.initial
+  if(p.swing&&!p.swing.dir&&(!mouse||mobile)&&!touchAim)p.face=p.swing.initial
   if(moving&&Math.floor(p.step/Math.PI)!==phase)sound.step(p,quiet?0:p.running?2:1)
   const closed=finishClose(p)
   if(closed){p.revision++;sound.action(closed,p);message('')}
@@ -321,7 +322,7 @@ function frame(ms){
   if(debug)$('debug').textContent=Math.round(frameRate)+' FPS · '+p.x.toFixed(1)+' / '+p.y.toFixed(1)+' / '+p.z+' · '+p.foes.length+'\n'+Object.entries(p.foes.reduce((r,a)=>{r[a.state]=(r[a.state]||0)+1;return r},{})).map(([k,v])=>k+' '+v).join(' · ')
   const o=near(p);act.hidden=!o
   if(o){
-   const text=caption(o,p,mobile,bindings)
+   const text=caption(o,p,mobile,bindings)+(o.type==='door'&&p.doors[o.site]<p.cfg.door?' · '+p.doors[o.site]+'/'+p.cfg.door:'')
    if(act.textContent!==text)act.textContent=text
   }
   const task=(p.z?p.z<0?'Подвал':'Этаж 2':'Сигнал')+'  '+p.found.filter(Boolean).length+' / 4'

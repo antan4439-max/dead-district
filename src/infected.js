@@ -105,9 +105,12 @@ function pursue(p,a,dt){
  }
  let next=goal
  if(a.repath<=0||a.revision!==p.revision){
+  if(a.revision!==p.revision)a.blocked=true
   if(!p.budget)return
   p.budget--;a.revision=p.revision;a.repath=.42+random(p)*.18
-  a.path=clearPath(p,a,goal)?[]:route(a,goal)
+  if(clearPath(p,a,goal))a.path=[]
+  else if(!a.path.length||a.blocked)a.path=route(a,goal)
+  a.blocked=false
  }
  while(a.path.length&&distance(a,a.path[0])<.1)a.path.shift()
  if(a.path.length)next=a.path[0]
@@ -117,7 +120,7 @@ function pursue(p,a,dt){
  const chase=a.state==='chase',speed=p.cfg.speed*(chase?a.type==='fast'?4.15:d<3?2.45:1.77:a.memory>0?1.38:.57)
  const step=Math.min(distance(a,next),dt*speed)
  const u=a.x+x*step,v=a.y+y*step
- if(!free(p,u,v)){a.repath=0;return}
+ if(!free(p,u,v)){a.repath=0;a.blocked=true;return}
  a.x=u;a.y=v;a.moving=true;a.step+=step*5
 }
 function think(p,a,dt,fx){
@@ -172,7 +175,7 @@ export function simulate(p,dt,fx=()=>{}){
  for(const a of p.foes){
   if(a.z!==p.z)continue
   displace(p,a,dt)
-  if(!a.hp){a.timer=Math.max(0,a.timer-dt);continue}
+  if(!a.hp){a.timer=Math.max(0,a.timer-dt);a.flash=Math.max(0,a.flash-dt);continue}
   think(p,a,dt,fx)
   if(!['down','sleep'].includes(a.state))separate(p,bins,a)
   if(!p.hp)break

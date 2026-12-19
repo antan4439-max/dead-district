@@ -67,6 +67,8 @@ with sync_playwright() as pw:
   assert '· '+str(count) in t.locator('#debug').inner_text()
   stats=t.evaluate("""async()=>{
     const wait=()=>new Promise(requestAnimationFrame)
+    const {emitNoise}=await import('./src/audio.js')
+    emitNoise({x:15.5,y:16.5,z:0},'fight',1,80,1)
     for(let i=0;i<30;i++)await wait()
     let last=performance.now(),start=last,frames=[]
     for(let i=0;i<240;i++){
