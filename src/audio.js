@@ -6,7 +6,17 @@ export function preferences(){
  const values={...defaults,bindings:standard()}
  try{
   const saved=JSON.parse(localStorage.getItem(prefsKey))
-  if(saved?.bindings&&Object.keys(values.bindings).every(k=>typeof saved.bindings[k]==='string'))Object.assign(values.bindings,saved.bindings)
+  if(saved?.bindings){
+   const used=new Set(Object.values(saved.bindings))
+   for(const k of Object.keys(values.bindings)){
+    const code=saved.bindings[k]
+    if(typeof code==='string')values.bindings[k]=code
+    else if(used.has(values.bindings[k])){
+     const alt=[...'GHJKLBNTUYIZXPO'].map(c=>'Key'+c).find(v=>!used.has(v)&&!Object.values(values.bindings).includes(v))
+     if(alt){values.bindings[k]=alt;used.add(alt)}
+    }
+   }
+  }
   for(const key in defaults)if(typeof saved?.[key]===typeof defaults[key])values[key]=saved[key]
  }catch{}
  return values
@@ -20,7 +30,7 @@ const materials={
 }
 export const noise=new EventTarget()
 export function emitNoise(source,type,intensity,radius,duration){
- const event={x:source.x,y:source.y,z:source.z||0,type,intensity,radius,time:performance.now()/1000,duration}
+ const event={x:source.x,y:source.y,z:source.z||0,type,intensity,radius,origin:source.id,time:performance.now()/1000,duration}
  noise.dispatchEvent(new CustomEvent('noise',{detail:event}))
  return event
 }
@@ -98,7 +108,7 @@ export function audio(settings){
   const loc=position(o,p,settings.angle)
   if(o.type==='door'){
    const open=p.opened[o.site]
-   emitNoise(o,open?'open':'close',open?.65:1,open?5:9,.45)
+   emitNoise(o,open?'open':'close',open?.65:1,open?3:4.5,.45)
    play(1600,180,.45,.12,'noise',loc)
    play(open?255:420,open?440:190,.052,.44,'triangle',loc)
    play(110,40,open?.12:.35,.22,'sine',loc,'effects',open?0:.19)
@@ -127,5 +137,20 @@ export function audio(settings){
    play(n,n*.996,.13,4.2,'sine',null,'music');play(n*1.5,n*1.502,.058,3.8,'sine',null,'music',.28)
   }
  }
- return {unlock,sleep,volumes,update,step,action,click:()=>play(340,205,.1,.11,'triangle',null,'ui')}
+ function effect(a,p,type,blocked){
+  if(a.z!==p.z||Math.hypot(a.x-p.x,a.y-p.y)>12)return
+  const loc=position(a,p,settings.angle),r=.83+.34*Math.random()
+  loc.gain*=blocked?.24:1
+  const foot=materials[surface(a.x,a.y,a.z)]
+  const [hz,len,gain,tone]=({
+   foot:[foot[0],foot[2],.085,80],breath:[910,.75,.07,0],groan:[530,.92,.19,97],
+   snarl:[850,.48,.26,124],alert:[1280,.68,.38,165],lunge:[1800,.28,.31,133],
+   hurt:[910,.43,.45,186],fall:[470,.41,.42,74],bash:[710,.21,.56,89],
+   break:[3300,.7,.74,115],swing:[2400,.18,.19,0],hit:[1480,.21,.49,96]
+  })[type]
+  play(hz*r,95,gain,len*r,'noise',loc)
+  if(tone)play(tone*r,tone*.51,gain*.32,len*r,'triangle',loc)
+  if(type==='break')play(2100,230,.38,.42,'noise',loc,'effects',.17)
+ }
+ return {unlock,sleep,volumes,update,step,action,effect,click:()=>play(340,205,.1,.11,'triangle',null,'ui')}
 }

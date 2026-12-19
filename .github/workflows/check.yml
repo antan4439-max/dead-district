@@ -26,7 +26,7 @@ jobs:
           python3 -m http.server 8800 --bind 127.0.0.1 --directory "$RUNNER_TEMP/www" &
           python3 tests/browser.py
           mkdir -p "$RUNNER_TEMP/www/upgrade"
-          git archive 62ca5b81eeb739b809fbcb777bdf201f32781b58 | tar -x -C "$RUNNER_TEMP/www/upgrade"
+          git archive dbdbe888947b2e05583231d8dac2369eeee3943d | tar -x -C "$RUNNER_TEMP/www/upgrade"
           cp -r "$RUNNER_TEMP/www/upgrade" "$RUNNER_TEMP/www/baseline"
           python3 tests/upgrade.py
           python3 tests/performance.py

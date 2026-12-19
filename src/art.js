@@ -1,3 +1,4 @@
+import {infectedSprite} from './figures.js'
 import {sites,size,objects,inside,rotate,surface} from './world.js'
 import {project,order,footprint,before,coversPlayer} from './camera.js'
 const canvas=document.querySelector('canvas'), main=canvas.getContext('2d')
@@ -279,6 +280,8 @@ const outfit={jacket:'#b5552d',hair:'#483127',pack:'#606748'}
 function hero(p,moving,quiet,t,q){
  const [fx,fy]=rotate(...p.face,q),back=fx+fy<-.25
  c.save();c.translate(X,Y)
+ if(p.hp===0)c.rotate(Math.min(1,p.dying/.5)*1.48)
+ if(p.flash>0)c.translate(Math.sin(t*90)*1.2,0)
  if(fx-fy<0)c.scale(-1,1)
  const swing=moving?Math.sin(p.step):0
  poly('#0c161da8',-9,0,0,-4,10,0,0,4)
@@ -317,6 +320,25 @@ function hero(p,moving,quiet,t,q){
  rect(-3.5,-30,2,4,'#30241e')
  for(let i=0;i<5;i++)rect(-2+i,-32+(i%2)*.5,.5,1.5,'#936949')
  rect(-2,-27,1.5,2,'#ae7953')
+ if(p.weapon!==undefined){
+  const s=p.swing,u=s?Math.min(1,s.age/s.wind):0
+  const angle=Math.atan2(fx+fy,2*Math.abs(fx-fy))
+  const sweep=s?s.age<s.wind?-u*1.1:Math.min(.95,(s.age-s.wind)*17-1.1):p.aiming?0:.91
+  c.save();c.translate(2,-19);c.rotate(angle+sweep)
+  const reach=s?.id===4?10:s||p.aiming?7:4
+  line(0,0,reach,0,'#a34c29',3);rect(reach,-1,3,3,'#c38b65')
+  if(p.weapon&&s?.id!==4){
+   const len=[0,12,11,7][p.weapon],tone=['','#bb8654','#9dadae','#a27854'][p.weapon]
+   rect(reach+2,-1,len,2,'#242527');rect(reach+2,-1,len,1,tone)
+   if(p.weapon===1)rect(reach+7,-1.5,7,2.5,tone)
+   if(p.weapon===3)rect(reach+7,-3,3,6,'#a1a39c')
+  }
+  c.restore()
+  if(p.aiming||s){
+   const u=32*Math.abs(fx-fy),v=16*(fx+fy)
+   rect(u-1,v-1,2.5,2.5,'#ffcb78')
+  }
+ }
  c.restore()
 }
 function roof(s,q){
@@ -412,7 +434,38 @@ export function draw(p,t,moving,quiet,settings,dt){
  }
  const current=sites.find(s=>inside(s,p.x,p.y))
  const player=footprint({...p,w:.4,d:.4},q)
+ const actors=new Map()
+ for(const a0 of p.foes||[]){
+  if(a0.z!==p.z)continue
+  const [u,v]=project(a0.x,a0.y,q),x=a+u,y=b+v
+  if(x< -40||x>W+40||y< -40||y>H+50)continue
+  const room=sites.find(s=>inside(s,a0.x,a0.y))||null
+  if(!actors.has(room))actors.set(room,[])
+  const f=footprint({x:a0.x,y:a0.y,w:.4,d:.4},q)
+  actors.get(room).push({a0,x,y,f,depth:f.a+f.b})
+ }
  function paint(rows,withHero,s=null){
+  const crowd=actors.get(s)||[]
+  if(withHero&&crowd.length)crowd.push({f:player,depth:player.a+player.b})
+  const buckets=new Map()
+  for(const item of crowd.sort((l,r)=>l.depth-r.depth)){
+   let slot=0
+   for(let i=0;i<rows.length;i++)if(before(rows[i].bounds,item.f))slot=i+1
+   while(slot<rows.length){
+    const f=rows[slot].bounds
+    if(before(item.f,f)||item.depth<f.a+f.b)break
+    slot++
+   }
+   if(!buckets.has(slot))buckets.set(slot,[])
+   buckets.get(slot).push(item)
+  }
+  function show(i){
+   if(buckets.has(i))for(const item of buckets.get(i)){
+    if(item.a0)infectedSprite(c,item.a0,item.x,item.y,q,t)
+    else hero(p,moving,quiet,t,q)
+   }
+  }
+  if(crowd.length)withHero=false
   // Place the actor after all overlapping predecessors, including wide roofs.
   let pending=withHero,lastBehind=-1
   if(withHero)for(let i=0;i<rows.length;i++){
@@ -421,7 +474,7 @@ export function draw(p,t,moving,quiet,settings,dt){
   }
   let index=-1
   for(const o of rows){
-   index++
+   index++;show(index)
    const x=a+o.u,y=b+o.v
    const house=o.type==='house',extent=house?165:48
    const inView=house&&inside(sites[o.site],p.x,p.y)
@@ -457,10 +510,20 @@ export function draw(p,t,moving,quiet,settings,dt){
    }
    if(coversPlayer(o.type,x-X,y-Y))c.globalAlpha=Math.min(.25,c.globalAlpha)
    sprite(o,x,y,p,q)
-   if(o.type==='door'&&swings[o.site]>.001)leaf(o,x,y,q,swings[o.site])
+   if(o.type==='door'){
+    const hp=p.doors?.[o.site]
+    if(hp===0){
+     for(let j=0;j<7;j++)rect(x-9+j*3,y-2+j%3,4,1.5,j%2?'#966449':'#45392b')
+    }else if(swings[o.site]>.001)leaf(o,x,y,q,swings[o.site])
+    else if(hp<p.cfg?.door){
+     const n=Math.ceil((1-hp/p.cfg.door)*6)
+     for(let j=0;j<n;j++)line(x-4+j%3,y-23+j*3,x+3,y-19+j*3,'#2b1d1b',1.5)
+    }
+   }
    c.globalAlpha=1
    if(o.type==='box'&&!p.found[o.site])marker(x,y-22,t)
   }
+  show(rows.length)
   if(pending)hero(p,moving,quiet,t,q)
  }
  paint(scene.items,!current)
@@ -469,6 +532,7 @@ export function draw(p,t,moving,quiet,settings,dt){
   const shade=c.createRadialGradient(X,Y,H*.22,X,Y,W*.6)
   shade.addColorStop(0,'#00000000');shade.addColorStop(1,'#07101bd9');rect(0,0,W,H,shade)
  }
+ if(p.flash>0)rect(0,0,W,H,'#dc35233c')
  if(settings.rain&&!p.z)for(let i=0;i<[25,65,112][settings.fx];i++){
   const y=(i*67+t*150)%H,x=((i*113-y*.3)%W+W)%W
   if(current){

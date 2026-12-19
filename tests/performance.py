@@ -54,3 +54,29 @@ with sync_playwright() as pw:
  assert levels[-1]==levels[-2] and levels[-1]['views']==12
  print('MEMORY 3 passes through all floors',levels)
  ctx.close()
+ for count in (10,25,50):
+  ctx=b.new_context(viewport={'width':932,'height':430},service_workers='block')
+  t=ctx.new_page()
+  t.goto('http://127.0.0.1:8800/dead-district/')
+  t.get_by_text('Условия игры',exact=True).click()
+  t.locator('#cfg-count').fill(str(count))
+  t.get_by_text('Готово',exact=True).click()
+  t.locator('.primary').click()
+  t.keyboard.press('F3')
+  t.locator('#debug').wait_for()
+  assert '· '+str(count) in t.locator('#debug').inner_text()
+  stats=t.evaluate("""async()=>{
+    const wait=()=>new Promise(requestAnimationFrame)
+    for(let i=0;i<30;i++)await wait()
+    let last=performance.now(),start=last,frames=[]
+    for(let i=0;i<240;i++){
+     if(i%60===0)document.querySelector('#right').click()
+     await wait()
+     const now=performance.now()
+     frames.push(now-last);last=now
+    }
+    frames.sort((a,b)=>a-b)
+    return [240000/(last-start),frames[227],frames.at(-1),document.querySelector('#debug').innerText]
+  }""")
+  print('STRESS FPS p95 max',count,stats,flush=True)
+  ctx.close()

@@ -66,3 +66,23 @@ section.options{display:flex;width:100%;margin:0;gap:8px;align-items:flex-start;
 #feedback{color:#f3be80}
 @media(max-width:800px){.settings{gap:10px}.binds{gap:0 6px}.binds div{font-size:12px}#prefs label{font-size:11px}#prefs button{padding:0 8px}}
 @media(max-height:360px){#stick{width:calc(102px * var(--stick,1));height:calc(102px * var(--stick,1))}#tabs button{min-height:30px}}
+#vitals,#debug{position:absolute;left:var(--left);top:66px;background:#0d191ee8;padding:8px 11px;border:1px solid #e6debf36;border-radius:4px;font:12px monospace;pointer-events:none}
+#vitals progress{display:block;width:130px;height:5px;margin-top:5px;border:0;background:#334444;appearance:none}
+progress::-webkit-progress-bar{background:#334444}
+progress::-webkit-progress-value{background:#bc644e}
+#energy::-webkit-progress-value{background:#9abd9d}
+#debug{top:128px;max-width:320px;white-space:pre-line}
+#hud[data-mode=desktop] :is(#attack,#push){display:none}
+#attack,#push{position:absolute;bottom:calc(var(--bottom) + 77px * var(--buttons));right:var(--right);border-radius:50%;width:70px;height:70px;font-size:12px;padding:0;transform-origin:bottom right;transform:scale(var(--buttons));opacity:var(--alpha)}
+#attack{border:2px solid #ed9962}
+#push{right:calc(var(--right) + 80px * var(--buttons));width:60px;height:60px;font-size:11px}
+#hud[data-mode=mobile] #act{right:calc(var(--right) + 152px * var(--buttons));bottom:calc(var(--bottom) + 65px * var(--buttons));min-width:94px;padding:0 10px;font-size:12px}
+#hud[data-mode=mobile] #msg{bottom:auto;top:66px;max-width:38vw;font-size:11px}
+section.setup{background:#0b141aef;align-items:flex-start;padding:12px var(--left)}
+.setup #prefs{align-self:flex-start;max-height:75vh;width:min(760px,100%)}
+.setup #prefs p{max-width:none;margin:5px 0}
+.setup #prefs button{padding:0 10px}
+.setup #prefs .options{gap:4px 5vw}
+.setup #prefs input{height:20px}
+.help p{overflow-y:auto;max-height:48vh;touch-action:pan-y}
+@media(max-height:400px){#vitals{top:61px;padding:5px}#hud[data-mode=mobile] #msg{top:61px}#hud[data-mode=mobile] #act{bottom:var(--bottom)}}

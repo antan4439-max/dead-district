@@ -1,1 +1,1 @@
-{"name":"dead-district","version":"0.1.2","type":"module","private":true,"scripts":{"test":"node --test","start":"python3 -m http.server 8080"}}
+{"name":"dead-district","version":"0.2.0","type":"module","private":true,"scripts":{"test":"node --test","start":"python3 -m http.server 8080"}}

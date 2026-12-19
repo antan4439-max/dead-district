@@ -1,4 +1,5 @@
 export const commands={
+ attack:['Атака','KeyJ','Mouse0'],stance:['Боевой режим','KeyV','Mouse2'],push:['Толчок','Space'],
  up:['Вверх','KeyW','ArrowUp'],left:['Влево','KeyA','ArrowLeft'],
  down:['Вниз','KeyS','ArrowDown'],right:['Вправо','KeyD','ArrowRight'],
  run:['Бег','ShiftLeft','ShiftRight'],quiet:['Тише','ControlLeft','ControlRight','KeyC'],
@@ -7,7 +8,7 @@ export const commands={
  reset:['Масштаб 1×','Digit0','Numpad0'],map:['Карта','KeyM'],pause:['Пауза','Escape']
 }
 export const standard=()=>Object.fromEntries(Object.entries(commands).map(([k,a])=>[k,a[1]]))
-const labels={ShiftLeft:'Shift',ShiftRight:'R Shift',ControlLeft:'Ctrl',ControlRight:'R Ctrl',Equal:'+',Minus:'−',Escape:'Esc',Space:'Пробел',ArrowUp:'↑',ArrowLeft:'←',ArrowRight:'→',ArrowDown:'↓',NumpadAdd:'Num +',NumpadSubtract:'Num −',Numpad0:'Num 0'}
+const labels={Mouse0:'ЛКМ',Mouse2:'ПКМ',ShiftLeft:'Shift',ShiftRight:'R Shift',ControlLeft:'Ctrl',ControlRight:'R Ctrl',Equal:'+',Minus:'−',Escape:'Esc',Space:'Пробел',ArrowUp:'↑',ArrowLeft:'←',ArrowRight:'→',ArrowDown:'↓',NumpadAdd:'Num +',NumpadSubtract:'Num −',Numpad0:'Num 0'}
 export const keyName=code=>labels[code]||code.replace(/^Key|^Digit/,'')
 export function resolve(bindings,code){
  return Object.keys(commands).find(key=>bindings[key]===code||commands[key].slice(2).includes(code))

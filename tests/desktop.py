@@ -17,6 +17,8 @@ with sync_playwright() as pw:
  t.evaluate("window.dispatchEvent(new KeyboardEvent('keydown',{code:'KeyF',key:'а'}))")
  t.get_by_text('[F] Закрыть дверь',exact=True).wait_for()
  t.keyboard.press('f');t.get_by_text('[F] Открыть дверь',exact=True).wait_for()
+ t.mouse.move(800,410);t.mouse.down(button='right');t.mouse.click(800,410);t.mouse.up(button='right')
+ t.wait_for_function("document.querySelector('#energy').value<100")
  width=t.locator('canvas').get_attribute('width')
  t.mouse.wheel(0,-100)
  t.wait_for_function('w=>document.querySelector("canvas").width<Number(w)',arg=width)

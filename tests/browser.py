@@ -18,7 +18,7 @@ with sync_playwright() as pw:
   }
  }""")
  t.goto('http://127.0.0.1:8800/dead-district/')
- t.locator('footer').filter(has_text='0.1.2').wait_for()
+ t.locator('footer').filter(has_text='0.2.0').wait_for()
  t.get_by_text('Настройки',exact=True).tap()
  t.locator('input').first.fill('0.45')
  t.get_by_text('Камера',exact=True).tap();t.locator('#pref-zoom').fill('1.15')
@@ -51,6 +51,8 @@ with sync_playwright() as pw:
   session.send('Input.dispatchTouchEvent',dict(type='touch'+kind,touchPoints=points))
   t.wait_for_timeout(120)
  joy=point(1,'#stick',37)
+ touch('Start',[joy]);touch('Start',[joy,point(7,'#attack')]);touch('Move',[joy,point(7,'#attack',-35)]);touch('End',[])
+ t.wait_for_function("document.querySelector('#energy').value<100")
 
  for i,control in enumerate(['#run','#quiet'],2):
   touch('Start',[joy])
@@ -62,14 +64,14 @@ with sync_playwright() as pw:
  print('FPS in headless browser',t.evaluate("""async()=>{let start=performance.now();for(let i=0;i<90;i++)await new Promise(requestAnimationFrame);return 90000/(performance.now()-start)}"""))
  t.evaluate('navigator.serviceWorker.ready.then(()=>true)')
  t.wait_for_function('!!navigator.serviceWorker.controller')
- assert t.evaluate("caches.keys().then(keys=>keys.some(k=>k.endsWith('0.1.2')))")
+ assert t.evaluate("caches.keys().then(keys=>keys.some(k=>k.endsWith('0.2.0')))")
  context.set_offline(True)
  t.reload();t.get_by_text('Настройки',exact=True).tap()
  assert t.locator('input').first.input_value()=='0.45'
  t.locator('.primary').tap();t.locator('.primary').tap()
  t.locator('#act').wait_for()
  context.set_offline(False)
- t.goto((Path.cwd().parent/'Dead-District-0.1.2.html').as_uri())
+ t.goto((Path.cwd().parent/'Dead-District-0.2.0.html').as_uri())
  t.locator('.primary').tap()
  assert not errors,errors
  print('Touch, four views, prefs, offline reload, portable file OK')

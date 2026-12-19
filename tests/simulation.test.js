@@ -9,7 +9,7 @@ test('Кеш содержит все ресурсы и пути относите
  for(const url of ['index.html','src/game.js','src/camera.js','src/actions.js','src/audio.js','src/input.js','src/art.js','src/world.js','style.css'])assert.ok(assets.includes('./'+url))
 })
 test('Сборка HTML, ввод, отрисовка и поиск с имитацией DOM и Canvas',()=>{
- const html=readFileSync('../Dead-District-0.1.2.html','utf8')
+ const html=readFileSync('../Dead-District-0.2.0.html','utf8')
  const js=html.split('<script type="module">')[1].split('</script>')[0]
  let frames=0
  const noop=()=>{}

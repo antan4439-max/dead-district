@@ -1,3 +1,7 @@
+import {session,simulate,hear,presets} from './infected.js'
+import {weapons,aimVector,attack,exert} from './combat.js'
+import {clearPath,distance} from './navigation.js'
+import {noise} from './audio.js'
 import {fresh,sites,move,near,use,finishClose,size,rotate,inside} from './world.js'
 import {resize,draw} from './art.js'
 import {commands,keyName,rebind,mode,resolve,standard,caption} from './actions.js'
@@ -5,10 +9,17 @@ import {controls} from './input.js'
 import {audio,preferences,save,defaults} from './audio.js'
 const $=id=>document.getElementById(id)
 const hud=$('hud'),panel=$('panel'),stick=$('stick'),act=$('act')
-let p=fresh(),state='menu',timeout,storageOK=true
+let p=session(),state='menu',timeout,storageOK=true
 const settings=preferences(),sound=audio(settings)
 const input=controls($,settings,command,setZoom),keys=input.keys
-const release=()=>input.reset()
+let mouse=null,touchAim=null,stance=false,debug=false,frameRate=60
+const release=()=>{input.reset();$('attack').className='';mouse=touchAim=null;stance=false;p.aiming=false}
+noise.addEventListener('noise',e=>{if(state==='play')hear(p,e.detail)})
+function effect(a,type){
+ sound.effect(a,p,type,a!==p&&!clearPath(p,a,p))
+ if(type==='hurt')message(p.hp<30?'Критическое состояние':'Получен удар',750)
+ if(type==='break')message('Дверь выбита',1200)
+}
 function persist(){storageOK=save(settings)}
 function setZoom(value){
  settings.zoom=Math.round(Math.max(.75,Math.min(1.55,value))*100)/100
@@ -40,7 +51,7 @@ function deviceChange(next){
 }
 window.addEventListener('pointerdown',e=>deviceChange(e.pointerType==='touch'||e.pointerType==='pen'?'mobile':'desktop'),true)
 function mobileGuide(){
- return 'Джойстик — ходьба. '+(settings.runToggle?'Нажми':'Удерживай')+' «Бег». '+(settings.quietToggle?'Нажми':'Удерживай')+' «Тише». Для действия нажми кнопку рядом с объектом. Поворот — ↶ и ↷. Масштаб — два пальца или − / 1× / +. Карта и пауза — вверху.'
+ return 'Джойстик — ходьба. '+(settings.runToggle?'Нажми':'Удерживай')+' «Бег». '+(settings.quietToggle?'Нажми':'Удерживай')+' «Тише». Для действия нажми кнопку рядом с объектом. Поворот — ↶ и ↷. Масштаб — два пальца или − / 1× / +. Коснись «Атака» или потяни её в сторону цели и отпусти. «Толчок» освобождает путь. Карта и пауза — вверху.'
 }
 const categories=['Звук','Графика','Камера','Управление','Интерфейс']
 function options(back,tab='Звук',page='ПК'){
@@ -83,7 +94,7 @@ function options(back,tab='Звук',page='ПК'){
    adapt();persist();refresh()
   })
   if(page==='ПК'){
-   const noteEl=note('Нажми клавишу в таблице для замены. Esc — отмена. Альтернативы фиксированы. Масштаб также меняется колесом.')
+   const noteEl=note('Нажми клавишу в таблице для замены. Esc — отмена. Альтернативы фиксированы. ЛКМ — удар, удерживай ПКМ для прицеливания. Колесо — масштаб.')
    noteEl.id='feedback'
    const table=document.createElement('div');table.className='binds';wrap.append(table)
    for(const [id,[title,,...extras]] of Object.entries(commands)){
@@ -134,20 +145,45 @@ function screen(name,html='',buttons=[]){
  panel.append(row)
 }
 const play=()=>screen('play')
+let difficulty={...presets['Стандарт']},preset='Стандарт',weapon=1
+function setup(){
+ screen('setup','<div id="prefs"><small>Сосны / Условия игры</small><p id="levels"></p><div id="balance" class="options"></div><p id="kinds"></p><small>Стартовое оружие</small><p id="gear"></p></div>',[['Готово',start]])
+ function choice(root,label,on,fn){
+  const btn=document.createElement('button');btn.textContent=label;btn.className=on?'on':''
+  btn.onclick=()=>{sound.click();fn();setup()};$(root).append(btn);return btn
+ }
+ const levels={}
+ for(const title of [...Object.keys(presets),'Свои'])levels[title]=choice('levels',title,preset===title,()=>{
+  preset=title;if(presets[title])difficulty={...presets[title]}
+ })
+ for(const [key,name,min,max,step] of [['count','Количество',0,50,1],['speed','Скорость',.5,1.5,.05],['sight','Зрение',.5,1.5,.05],['hearing','Слух',.5,1.5,.05],['damage','Урон',5,30,1],['door','Прочность двери',4,24,1]]){
+  const label=document.createElement('label'),bar=document.createElement('input'),out=document.createElement('output')
+  label.textContent=name;out.textContent=difficulty[key]
+  Object.assign(bar,{type:'range',min,max,step,value:difficulty[key],id:'cfg-'+key})
+  bar.oninput=()=>{levels[preset].className='';preset='Свои';levels[preset].className='on';difficulty[key]=Number(bar.value);out.textContent=bar.value}
+  label.append(out,bar);$('balance').append(label)
+ }
+ for(const [key,title] of [['fast','Быстрые'],['sleep','Спящие']])choice('kinds',title+(difficulty[key]?' · да':' · нет'),difficulty[key],()=>{difficulty[key]=!difficulty[key];preset='Свои'})
+ weapons.slice(0,4).forEach(([name],i)=>choice('gear',name,weapon===i,()=>weapon=i))
+}
+function death(){
+ const s=p.stats
+ screen('death','<small>Сосны / Конец связи</small><h2>Ты не пережил эту ночь</h2><p>Время · '+Math.floor(s.time/60)+' мин '+Math.floor(s.time%60)+' с<br>Уничтожено · '+s.kills+' &nbsp; Ударов · '+s.attacks+'<br>Пройдено · '+Math.floor(s.distance)+' клеток<br>Детали · '+p.found.filter(Boolean).length+' / 4</p>',[['Новая игра',()=>{p=session(difficulty,weapon);message('');play()}],['Главное меню',()=>{p=session(difficulty,weapon);start()}]])
+}
 function start(){
- screen('menu','<small>Сосны &nbsp; / &nbsp; День 14</small><h1>DEAD<br><b>DISTRICT</b></h1><p>Город мёртв. Но ты ещё нет.</p><footer>ALPHA &nbsp; 0.1.2</footer>',[
- ['Начать поиск →',()=>{play();message(mobile?'Ищи жёлтые метки. Нажми «Открыть».':'Ищи жёлтые метки. Карта — ['+keyText('map')+']',3200)}],
- ['Управление',help],['Настройки',()=>options(start)]])
+ screen('menu','<small>Сосны &nbsp; / &nbsp; День 14</small><h1>DEAD<br><b>DISTRICT</b></h1><p>THE INFECTED &nbsp; / &nbsp; Ты больше не один.</p><footer>ALPHA &nbsp; 0.2.0</footer>',[
+ ['Начать поиск →',()=>{p=session(difficulty,weapon);play();message(mobile?'Ищи жёлтые метки. Нажми «Открыть».':'Ищи жёлтые метки. Карта — ['+keyText('map')+']',3200)}],
+ ['Условия игры',setup],['Управление',help],['Настройки',()=>options(start)]])
 }
 function help(){
  const back=state==='menu'?start:pause
- const guide=mobile?mobileGuide():Object.entries(commands).map(([id,[label]])=>label+' — '+keyText(id)).join(' · ')+' · Стрелки — движение, C — тихий шаг, колесо — масштаб.'
+ const guide=mobile?mobileGuide():Object.entries(commands).map(([id,[label]])=>label+' — '+keyText(id)).join(' · ')+' · ЛКМ — удар, ПКМ — прицеливание · Стрелки — движение, C — тихий шаг, колесо — масштаб.'
  screen('help','<small>Полевой справочник</small><h2>Первый сигнал</h2><p>Найди четыре детали. Входы со стороны '+['↙','↖','↗','↘'][settings.angle]+'.<br><br>'+guide+'</p>',[['Назад',back],['Управление',()=>options(back,'Управление',mobile?'Телефон':'ПК')]])
 }
 function pause(){
- screen('pause','<small>Сосны / 0.1.2</small><h2>Пауза</h2><p>Прогресс действует до закрытия страницы.</p>',[
+ screen('pause','<small>Сосны / 0.2.0</small><h2>Пауза</h2><p>Прогресс действует до закрытия страницы.</p>',[
  ['Продолжить',play],['Управление',help],['Настройки',()=>options(pause)],
- ['Заново',()=>screen('reset','<h2>Начать сначала?</h2><p>Найденные детали будут потеряны.</p>',[['Отмена',pause],['Начать заново',()=>{p=fresh();message('');start()}]])]])
+ ['Заново',()=>screen('reset','<h2>Начать сначала?</h2><p>Найденные детали будут потеряны.</p>',[['Отмена',pause],['Начать заново',()=>{p=session();message('');start()}]])]])
 }
 function mapView(){
  const pos=o=>{const [x,y]=rotate(o.x-16,o.y-16,settings.angle);return 'left:'+(50+100*x/size)+'%;top:'+(50+100*y/size)+'%'}
@@ -164,6 +200,7 @@ function interact(){
  if(!result)return
  if(result==='pending')return message('Дверь закроется после прохода',1400)
  if(result==='cancel')return message('Закрытие отменено',900)
+ if(o.type==='door')p.revision++
  sound.action(o,p)
  if(o.type==='stairs')message(['Подвал','Первый этаж','Второй этаж'][p.z+1])
  if(o.type==='box'){
@@ -175,6 +212,10 @@ function command(id){
  if(id==='pause')return state==='play'?pause():['pause','map'].includes(state)?play():undefined
  if(id==='map')return state==='play'?mapView():state==='map'?play():undefined
  if(state!=='play')return
+ if(!p.hp)return
+ if(id==='attack'||id==='push'){
+  if(!attack(p,id==='push')&&!p.swing)message('Переведи дух',700)
+ }
  if(id==='act')interact()
  if(id==='ccw'||id==='cw')turn(id==='ccw'?-1:1)
  if(id==='plus'||id==='minus')setZoom(settings.zoom+(id==='plus'?.1:-.1))
@@ -183,6 +224,37 @@ function command(id){
 for(const [button,id] of Object.entries({map:'map',pause:'pause',left:'ccw',right:'cw',minus:'minus',plus:'plus',reset:'reset'})){
  $(button).onclick=()=>command(id)
 }
+function aim(dx,dy){
+ if(Math.hypot(dx,dy)>6)p.face=aimVector(dx,dy,settings.angle)
+}
+hud.oncontextmenu=e=>e.preventDefault()
+hud.addEventListener?.('pointermove',e=>{
+ if(e.pointerType==='mouse')mouse=[e.clientX-innerWidth*.5,e.clientY-innerHeight*.56]
+})
+hud.addEventListener?.('pointerdown',e=>{
+ if(e.target!==hud||e.pointerType!=='mouse'||!p.hp)return
+ mouse=[e.clientX-innerWidth*.5,e.clientY-innerHeight*.56]
+ aim(...mouse)
+ if(e.button===2)stance=true
+ if(e.button===0)command('attack')
+})
+window.addEventListener('mouseup',e=>{if(e.button===2)stance=false})
+$('push').onpointerdown=e=>{e.preventDefault();command('push')}
+const hit=$('attack')
+hit.onpointerdown=e=>{
+ if(touchAim)return
+ e.preventDefault();hit.setPointerCapture(e.pointerId)
+ touchAim={id:e.pointerId,x:e.clientX,y:e.clientY,delta:[0,0]}
+ hit.className='on'
+}
+hit.onpointermove=e=>{
+ if(e.pointerId===touchAim?.id){touchAim.delta=[e.clientX-touchAim.x,e.clientY-touchAim.y];aim(...touchAim.delta)}
+}
+hit.onpointerup=e=>{
+ if(e.pointerId!==touchAim?.id)return
+ hit.onpointermove(e);touchAim=null;mouse=null;hit.className='';command('attack')
+}
+hit.onpointercancel=hit.onlostpointercapture=()=>{touchAim=null;hit.className=''}
 act.onclick=e=>{if(e.detail===0)command('act')}
 window.addEventListener('pointerdown',sound.unlock,true)
 window.addEventListener('keydown',sound.unlock,true)
@@ -192,6 +264,7 @@ window.addEventListener('wheel',e=>{
  command(e.deltaY<0?'plus':'minus')
 },{passive:false})
 window.onkeydown=e=>{
+ if(e.code==='F3'&&state==='play'){e.preventDefault();debug=!debug;return}
  if(e.metaKey||e.altKey||e.isComposing)return
  if(capture){
   e.preventDefault()
@@ -219,14 +292,33 @@ let last=0,lastAudio=0
 function frame(ms){
  const dt=Math.min(.05,(ms-last)/1000);last=ms
  let moving=false,quiet=false
+ if(state==='dying'){
+  p.dying+=dt
+  if(p.dying>.92)death()
+ }
  if(state==='play'){
   const motion=input.sample()
   quiet=motion.quiet
   const phase=Math.floor(p.step/Math.PI)
-  moving=move(p,motion.h,motion.v,dt,motion.run?5.3:quiet?1.4:3,settings.angle)
-  if(moving&&Math.floor(p.step/Math.PI)!==phase)sound.step(p,quiet?0:motion.run?2:1)
+  const x=p.x,y=p.y
+  p.running=motion.run&&!p.tired&&p.energy>0;p.quiet=quiet;p.rain=settings.rain
+  moving=move(p,motion.h,motion.v,dt,(p.running?4.5+.008*p.energy:quiet?1.4:3)*(p.hp<30?.88:1),settings.angle)
+  exert(p,dt,Math.hypot(x-p.x,y-p.y),p.running)
+  p.aiming=stance||keys.has(bindings.stance)||!!touchAim
+  if(touchAim)aim(...touchAim.delta)
+  else if(mouse&&!mobile&&(p.aiming||p.swing))aim(...mouse)
+  if(p.swing&&!p.swing.dir&&!mouse&&p.swing.initial)p.face=p.swing.initial
+  if(moving&&Math.floor(p.step/Math.PI)!==phase)sound.step(p,quiet?0:p.running?2:1)
   const closed=finishClose(p)
-  if(closed){sound.action(closed,p);message('')}
+  if(closed){p.revision++;sound.action(closed,p);message('')}
+  simulate(p,dt,effect)
+  if(!p.hp){state='dying';p.dying=0;release();hud.hidden=true}
+  $('health').value=p.hp;$('energy').value=p.energy
+  const label=weapons[p.weapon][0]+' · '+p.hp+' HP'+(p.tired?' · Отдых':'')
+  if($('weapon').textContent!==label)$('weapon').textContent=label
+  $('debug').hidden=!debug
+  frameRate+=.08*(1/Math.max(.005,dt)-frameRate)
+  if(debug)$('debug').textContent=Math.round(frameRate)+' FPS · '+p.x.toFixed(1)+' / '+p.y.toFixed(1)+' / '+p.z+' · '+p.foes.length+'\n'+Object.entries(p.foes.reduce((r,a)=>{r[a.state]=(r[a.state]||0)+1;return r},{})).map(([k,v])=>k+' '+v).join(' · ')
   const o=near(p);act.hidden=!o
   if(o){
    const text=caption(o,p,mobile,bindings)

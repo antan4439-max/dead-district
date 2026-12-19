@@ -80,10 +80,11 @@ export const fresh=()=>({x:8.5,y:12.8,z:0,closing:null,opened:[false,false,false
 function overlap(o,x,y){
  return Math.abs(x-o.x)<o.w/2+.21&&Math.abs(y-o.y)<o.d/2+.21
 }
+function occupied(p,o){return !p.z&&overlap(o,p.x,p.y)||p.foes?.some(a=>a.hp&&!a.z&&overlap(o,a.x,a.y))}
 export function finishClose(p){
  if(p.closing==null)return
  const o=sites[p.closing].door
- if(!p.z&&overlap(o,p.x,p.y))return
+ if(occupied(p,o))return
  p.opened[o.site]=false;p.closing=null
  return o
 }
@@ -125,7 +126,7 @@ export function near(p){
   const dist=o=>Math.hypot(o.x-p.x,o.y-p.y)
   const lv=s.levels.get(p.z||0)
   if(!lv)continue
-  if(lv.door&&dist(s.door)<s.door.reach)return s.door
+  if(p.doors?.[s.id]!==0&&lv.door&&dist(s.door)<s.door.reach)return s.door
   if(!inside(s,p.x,p.y))continue
   const stair=lv.links.find(o=>dist(o)<.94)
   if(stair)return stair
@@ -139,7 +140,7 @@ export function use(p,o){
  else {
   if(o.locked)return false
   if(p.closing===o.site){p.closing=null;return 'cancel'}
-  if(p.opened[o.site]&&overlap(o,p.x,p.y)){p.closing=o.site;return 'pending'}
+  if(p.opened[o.site]&&occupied(p,o)){p.closing=o.site;return 'pending'}
   p.opened[o.site]=!p.opened[o.site]
  }
  return true
