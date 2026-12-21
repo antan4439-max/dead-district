@@ -1,3 +1,8 @@
+import {aimVector} from './combat.js'
+// A short tap keeps the facing at touch-down. Returning to centre preserves the last drag.
+export function directedInput(delta,q,previous,threshold=12){
+ return Math.hypot(...delta)<threshold?previous:aimVector(...delta,q)
+}
 import {standard,commands} from './actions.js'
 // A control owns each pointer from press to release, even outside its bounds.
 export function controls(el,settings,action,zoom){

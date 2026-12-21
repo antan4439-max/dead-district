@@ -8,13 +8,27 @@ export const weapons=[
  ['Толчок',2,1.25,.1,.42,16,1.24]
 ]
 export function aimVector(x,y,q){return unit(...rotate(x+2*y,2*y-x,-q))}
-export function attack(p,push=false){
+export const contactTime=.12,halfArc=Math.acos(.48)
+export function swingPhase(s){
+ return Math.max(0,Math.min(1,(s.age-s.wind)/contactTime))
+}
+// Angles are in world space. Project only after rotating around the actor.
+export function sweepAngle(s,phase){
+ return (2*phase-1)*halfArc*([.22,1,1,.59,.12][s.id])
+}
+export function weaponVector(dir,q,offset=0){
+ const [x,y]=rotate(...dir,q),u=x*Math.cos(offset)-y*Math.sin(offset),v=x*Math.sin(offset)+y*Math.cos(offset)
+ return [(u-v)*20,(u+v)*10]
+}
+export function attack(p,push=false,direction=p.face){
  if(p.hp<=0||p.swing)return false
  const id=push?4:p.weapon
  const [,power,reach,wind,recover,cost,kick]=weapons[id]
  if(p.energy<cost)return false
  const force=.55+.45*p.energy/100
- p.swing={initial:p.face,id,power,reach,wind,kick:kick*force,age:0,end:wind+.12+recover/force,hit:new Set()}
+ const dir=unit(...direction)
+ p.face=dir
+ p.swing={dir,started:false,id,power,reach,wind,kick:kick*force,age:0,end:wind+contactTime+recover/force,hit:new Set()}
  p.energy-=cost;p.rest=.6;p.stats.attacks++
  return true
 }
@@ -29,21 +43,30 @@ export function strike(p,dt,fx){
  const s=p.swing
  p.flash=Math.max(0,p.flash-dt)
  if(!s)return
+ const prev=s.age
  s.age+=dt
  if(s.age>=s.end){p.swing=null;return}
- if(s.age<s.wind||s.age>s.wind+.12)return
- if(!s.dir){
-  s.dir=p.face;emitNoise(p,'fight',1,5.5,.4);fx(p,'swing')
- }
  p.face=s.dir
+ if(s.age<s.wind||prev>=s.wind+contactTime)return
+ if(!s.started){
+  s.started=true;emitNoise(p,'fight',1,5.5,.4);fx(p,'swing')
+ }
+ const from=sweepAngle(s,Math.max(0,(prev-s.wind)/contactTime)),to=sweepAngle(s,swingPhase(s))
+ // The hands cover a wider angular interval than a bat tip.
+ const margin=halfArc-sweepAngle(s,1)+.14
  for(const a of p.foes){
   const d=distance(p,a)
   if(!a.hp||s.hit.has(a)||d>s.reach||facing(p,a)<d*.48||!clearPath(p,p,a))continue
-  s.hit.add(a)
-  a.hp=Math.max(0,a.hp-s.power);a.flash=.16
   const [dx,dy]=toward(p,a)
+  const angle=Math.atan2(s.dir[0]*dy-s.dir[1]*dx,s.dir[0]*dx+s.dir[1]*dy)
+  if(angle<from-margin||angle>to+margin)continue
+  s.hit.add(a)
+  const damage=Math.min(a.hp,s.power)
+  const hit=a.impact??={}
+  Object.assign(hit,{at:p.stats.time,damage,before:a.hp,x:a.x,y:a.y,dx,dy,kick:s.kick})
+  a.hp-=damage;a.flash=.09
   a.impulse=[dx*s.kick,dy*s.kick]
-  if(!a.hp){a.state='dead';a.timer=.46;p.stats.kills++;fx(a,'fall');continue}
+  if(!a.hp){a.state='dead';a.timer=.46;p.stats.kills++;fx(a,'hit');fx(a,'fall');continue}
   fx(a,'hit')
   if(a.poise<=0&&!['down','rise'].includes(a.state)){
    const knock=s.id===4&&s.kick>.93

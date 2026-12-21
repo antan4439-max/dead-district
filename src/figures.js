@@ -1,7 +1,8 @@
+import {clearPath} from './navigation.js'
 import {rotate} from './world.js'
 const frames=new Map()
 const coats=[['#6d5144','#987459'],['#374a56','#596771'],['#638582','#a1b7a5'],['#80563f','#bf8754'],['#56533b','#827755'],['#683d43','#92575a']]
-export function infectedSprite(ctx,a,x,y,q,t){
+export function infectedSprite(ctx,a,x,y,q,t,p,settings){
  const [fx,fy]=rotate(...a.face,q)
  const id=a.id%12,back=fx+fy<-.25,side=Math.abs(fx-fy)>.6
  const phase=a.moving?Math.round(Math.sin(a.step)*3):0
@@ -59,11 +60,68 @@ export function infectedSprite(ctx,a,x,y,q,t){
   if(a.type==='fast')r(u-4,top-7,8,1.5,'#974535')
   frames.set(key,sheet)
  }
+ const hit=a.impact&&healthState(a,p.stats.time)
+ const visible=hit&&clearPath(p,p,a)
  ctx.save();ctx.translate(x,y)
+ if(visible&&settings.impacts&&hit.elapsed<.23){
+  const [dx,dy]=rotate(a.impact.dx,a.impact.dy,q)
+  const recoil=Math.sin(Math.PI*hit.elapsed/.23)*(.07+.14*a.impact.kick)
+  ctx.rotate((dx-dy)*recoil)
+  ctx.translate(0,(dx+dy)*recoil*9)
+ }
  if(fx-fy<0)ctx.scale(-1,1)
  const rest=a.state==='sleep'?1:a.state==='dead'?1-a.timer/.46:a.state==='down'?Math.min(1,(1.8-a.timer)*3):a.state==='rise'?Math.min(1,a.timer/.76):0
  ctx.translate(-12*rest,-Math.sin(t*2+id)*.55*(1-rest))
  ctx.rotate(rest*1.5+(a.state==='idle'?Math.sin(t*1.6+id)*.07:0))
- if(a.flash>0)ctx.globalAlpha=.55
- ctx.drawImage(frames.get(key),-18,-37,36,40);ctx.restore()
+
+ ctx.drawImage(frames.get(key),-18,-37,36,40)
+ if(visible&&settings.impacts&&hit.elapsed<.09){
+  ctx.globalCompositeOperation='lighter';ctx.globalAlpha=.83*(1-hit.elapsed/.09)
+  ctx.drawImage(frames.get(key),-18,-37,36,40)
+ }
+ ctx.restore()
+ if(visible)feedback(ctx,a,x,y,q,rest,settings,p.stats.time,hit)
+}
+
+// No timers or per-frame particle objects. One reusable hit record per actor.
+export function healthState(a,now){
+ const hit=a.impact
+ if(!hit)return
+ const elapsed=now-hit.at,duration=a.hp?4:.48
+ if(elapsed<0||elapsed>=duration)return
+ const fill=(a.hp+(hit.before-a.hp)*Math.max(0,1-elapsed/.18)**2)/a.maxHp
+ return {elapsed,fill,alpha:Math.min(1,(duration-elapsed)/(a.hp?.6:.24))}
+}
+const flecks=[[1,.6],[.6,-1],[-.4,.8],[.8,-.4],[-.7,-.6],[.2,1.2],[1.2,-.8],[-1,.1],[.5,.4]]
+function feedback(ctx,a,x,y,q,rest,settings,now,hit){
+ const {elapsed,fill,alpha}=hit
+ const h=a.impact
+ ctx.save()
+ if(settings.impacts&&elapsed<.3){
+  const v=elapsed/.3
+  const [u,w]=rotate(h.x-a.x,h.y-a.y,q)
+  const [dx,dy]=rotate(h.dx,h.dy,q)
+  ctx.globalAlpha=1-v
+  for(let i=0;i<3+settings.particles*3;i++){
+   const [along,across]=flecks[i]
+   const px=x+(u-w)*20+v*((dx-dy)*6+along*9)
+   const py=y+(u+w)*10-19+rest*15+v*((dx+dy)*3+across*9-9)+14*v*v
+   ctx.fillStyle=i%3?'#8a382f':'#e0bc8d';ctx.fillRect(Math.round(px),Math.round(py),1.5,1.5)
+  }
+ }
+ const top=Math.round(y-40+rest*27)
+ if(settings.bars){
+  ctx.globalAlpha=alpha
+  ctx.fillStyle='#bca48a';ctx.fillRect(x-11,top,22,4)
+  ctx.fillStyle='#231d1c';ctx.fillRect(x-10.5,top+.5,21,3)
+  ctx.fillStyle='#c4483c';ctx.fillRect(x-10,top+1,20*fill,2)
+ }
+ if(settings.numbers&&elapsed<.7){
+  ctx.globalAlpha=1-elapsed/.7
+  ctx.textAlign='center';ctx.font='bold 8px monospace'
+  const ty=top-3-elapsed*13
+  ctx.fillStyle='#1b1414';ctx.fillText(h.damage,x+.5,ty+1)
+  ctx.fillStyle='#ffe2bd';ctx.fillText(h.damage,x,ty)
+ }
+ ctx.restore()
 }

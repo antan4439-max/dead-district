@@ -109,9 +109,10 @@ export function free(p,x,y){
 }
 export function move(p,h,v,dt,speed,q=0){
  const len=Math.hypot(h,v)
- if(!len)return false
+ if(!len){p.moveDirection=null;return false}
  const [dx,dy]=rotate(h+v,v-h,-q)
- p.face=[dx/len/Math.SQRT2,dy/len/Math.SQRT2]
+ p.moveDirection=[dx/len/Math.SQRT2,dy/len/Math.SQRT2]
+ if(!p.swing&&!p.aiming)p.face=p.moveDirection
  const k=dt*speed/Math.SQRT2/Math.max(1,len)
  const x=p.x+dx*k,y=p.y+dy*k
  const before=[p.x,p.y]

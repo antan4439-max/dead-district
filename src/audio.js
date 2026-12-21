@@ -1,6 +1,6 @@
 import {standard} from './actions.js'
 import {rotate,surface} from './world.js'
-export const defaults={master:.75,music:.38,ambient:.55,effects:.8,ui:.55,sensitivity:1,zoom:1,angle:0,fx:2,rain:true,interface:'auto',stickSize:1,buttonSize:1,opacity:1,quietToggle:false,runToggle:false}
+export const defaults={bars:true,numbers:false,trails:true,impacts:true,particles:1,master:.75,music:.38,ambient:.55,effects:.8,ui:.55,sensitivity:1,zoom:1,angle:0,fx:2,rain:true,interface:'auto',stickSize:1,buttonSize:1,opacity:1,quietToggle:false,runToggle:false}
 const prefsKey='dead-district.preferences'
 export function preferences(){
  const values={...defaults,bindings:standard()}

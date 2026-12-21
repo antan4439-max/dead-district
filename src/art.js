@@ -1,3 +1,4 @@
+import {weapons,weaponVector,sweepAngle,swingPhase,contactTime} from './combat.js'
 import {infectedSprite} from './figures.js'
 import {sites,size,objects,inside,rotate,surface} from './world.js'
 import {project,order,footprint,before,coversPlayer} from './camera.js'
@@ -277,7 +278,7 @@ function marker(x,y,t){
  glow(x,y,16,'#ffb13c88');poly('#ffd578',x-4,y,x,y-5,x+4,y,x,y+5);rect(x-1,y-2,2,4,'#5d411e')
 }
 const outfit={jacket:'#b5552d',hair:'#483127',pack:'#606748'}
-function hero(p,moving,quiet,t,q){
+function hero(p,moving,quiet,t,q,settings){
  const [fx,fy]=rotate(...p.face,q),back=fx+fy<-.25
  c.save();c.translate(X,Y)
  if(p.hp===0)c.rotate(Math.min(1,p.dying/.5)*1.48)
@@ -306,8 +307,10 @@ function hero(p,moving,quiet,t,q){
   for(let i=1;i<7;i+=4)rect(u+i,-21,1,4,'#302e24')
  }else rect(-3,-22,1.5,8,'#393931')
  const arm=-4-swing*3
+ if(p.swing?.id!==4){
  line(-4,-22,arm,-16,'#7f3928',3);line(-4,-22,arm,-17,'#d26734',2)
  rect(arm,-15,3,2,'#432b21');rect(arm+.5,-13,2.5,2.5,'#c08661')
+ }
  c.translate(quiet?1:0,0)
  rect(-3,-32,8,8,'#2b211d')
  if(!back){
@@ -320,27 +323,71 @@ function hero(p,moving,quiet,t,q){
  rect(-3.5,-30,2,4,'#30241e')
  for(let i=0;i<5;i++)rect(-2+i,-32+(i%2)*.5,.5,1.5,'#936949')
  rect(-2,-27,1.5,2,'#ae7953')
- if(p.weapon!==undefined){
-  const s=p.swing,u=s?Math.min(1,s.age/s.wind):0
-  const angle=Math.atan2(fx+fy,2*Math.abs(fx-fy))
-  const sweep=s?s.age<s.wind?-u*1.1:Math.min(.95,(s.age-s.wind)*17-1.1):p.aiming?0:.91
-  c.save();c.translate(2,-19);c.rotate(angle+sweep)
-  const reach=s?.id===4?10:s||p.aiming?7:4
-  line(0,0,reach,0,'#a34c29',3);rect(reach,-1,3,3,'#c38b65')
-  if(p.weapon&&s?.id!==4){
-   const len=[0,12,11,7][p.weapon],tone=['','#bb8654','#9dadae','#a27854'][p.weapon]
-   rect(reach+2,-1,len,2,'#242527');rect(reach+2,-1,len,1,tone)
-   if(p.weapon===1)rect(reach+7,-1.5,7,2.5,tone)
-   if(p.weapon===3)rect(reach+7,-3,3,6,'#a1a39c')
-  }
-  c.restore()
-  if(p.aiming||s){
-   const u=32*Math.abs(fx-fy),v=16*(fx+fy)
-   rect(u-1,v-1,2.5,2.5,'#ffcb78')
-  }
- }
+ if(p.weapon!==undefined)wield(p,q,fx-fy<0?-1:1,settings)
  c.restore()
 }
+export function cursorDelta(x,y){
+ // Convert CSS pixels to the same logical coordinates used for the torso.
+ return [x*W/innerWidth-X,y*H/innerHeight-Y+16]
+}
+function wield(p,q,mirror,settings){
+ const s=p.swing,id=s?.id??p.weapon,dir=s?.dir??p.face
+ const [span,weight,shade]=trailStyle[id]
+ const phase=s?swingPhase(s):0
+ const ease=n=>n*n*(3-2*n)
+ const drawBack=s?ease(Math.min(1,s.age/s.wind)):0
+ const rest=s?ease(Math.max(0,(s.age-s.wind-contactTime)/(s.end-s.wind-contactTime))):0
+ const idle=p.aiming?0:.78*mirror
+ const angle=s?sweepAngle(s,phase)*drawBack*(1-rest)+idle*(1-drawBack+rest):idle
+ const length=s?s.reach:weapons[id][2]
+ const thrust=id===4||id===0
+ const amount=thrust?.68+.32*Math.sin(phase*Math.PI):1
+ const extend=(.77+.23*drawBack*(1-rest))*amount
+ // World arc shared with the collision test, then projected into the mirrored body frame.
+ function tip(at,scale){
+  const [dx,dy]=weaponVector(dir,q,at)
+  const k=length*scale*.51
+  return [dx*mirror*k,dy*k]
+ }
+ const [tx,ty]=tip(angle,extend)
+ c.save();c.translate(0,-19)
+ if(settings.trails&&s&&s.age>=s.wind&&s.age<s.wind+contactTime+.09){
+  const decay=1-Math.max(0,s.age-s.wind-contactTime)/.09
+  const head=phase+Math.max(0,s.age-s.wind-contactTime)/contactTime
+  for(let i=0;i<24;i++){
+   const k=head-span*i/24
+   if(k<0||k>1)continue
+   const [u,v]=tip(sweepAngle(s,k),thrust?.68+.32*Math.sin(k*Math.PI):1)
+   c.globalAlpha=shade*decay*(1-i/24)
+   rect(u,v,weight,weight,'#f1eee0')
+   if(id===4)rect(u-5,v+1,weight,weight,'#f1eee0')
+   else if(!thrust)rect(u*.88,v*.88,.8,.8,'#e1e7e4')
+  }
+  c.globalAlpha=1
+ }
+ const dist=Math.hypot(tx,ty)||1,grip=thrust?Math.max(0,dist-2):Math.min(8,dist*.4)
+ const x=tx*grip/dist,y=ty*grip/dist
+ if(id===4){
+  line(-4,0,x-5,y+1,'#b55a35',2.8)
+  rect(x-5,y+1,2.5,2.5,'#dc9f6b')
+ }
+ line(2,0,x,y,'#683523',3);line(2,0,x,y,'#c76a3d',2)
+ if(!thrust){
+  const col=['','#bb8654','#9dadae','#a27854'][id]
+  line(x,y,tx,ty,'#262424',2)
+  line(x,y,tx,ty,col,1.3)
+  if(id===1)line((tx+x)/2,(ty+y)/2,tx,ty,col,2.5)
+  if(id===2)line(x,y,tx,ty,'#c3d0d0',.6)
+  if(id===3)line(tx+ty*3/dist,ty-tx*3/dist,tx-ty*3/dist,ty+tx*3/dist,'#9b9e99',2.5)
+ }
+ rect(x-.5,y-.5,3,3,'#c38b65')
+ c.restore()
+ if(p.aiming||s){
+  const [u,v]=weaponVector(dir,q)
+  rect(mirror*u*length-1,v*length-1,2,2,'#ffcb78')
+ }
+}
+const trailStyle=[[.32,.9,.28],[.86,1.4,.51],[.72,1.9,.65],[.54,1.3,.52],[.38,1.1,.37]]
 function roof(s,q){
  const w=q%2?140:160,d=q%2?160:140
  const x=(d-w)/2,y=-(w+d)/4-36
@@ -438,7 +485,7 @@ export function draw(p,t,moving,quiet,settings,dt){
  for(const a0 of p.foes||[]){
   if(a0.z!==p.z)continue
   const [u,v]=project(a0.x,a0.y,q),x=a+u,y=b+v
-  if(x< -40||x>W+40||y< -40||y>H+50)continue
+  if(x< -40||x>W+40||y< -40||y>H+60)continue
   const room=sites.find(s=>inside(s,a0.x,a0.y))||null
   if(!actors.has(room))actors.set(room,[])
   const f=footprint({x:a0.x,y:a0.y,w:.4,d:.4},q)
@@ -461,8 +508,8 @@ export function draw(p,t,moving,quiet,settings,dt){
   }
   function show(i){
    if(buckets.has(i))for(const item of buckets.get(i)){
-    if(item.a0)infectedSprite(c,item.a0,item.x,item.y,q,t)
-    else hero(p,moving,quiet,t,q)
+    if(item.a0)infectedSprite(c,item.a0,item.x,item.y,q,t,p,settings)
+    else hero(p,moving,quiet,t,q,settings)
    }
   }
   if(crowd.length)withHero=false
@@ -480,7 +527,7 @@ export function draw(p,t,moving,quiet,settings,dt){
    const inView=house&&inside(sites[o.site],p.x,p.y)
    const f=o.bounds
    if(pending&&index>lastBehind&&!inView&&(before(player,f)||(!before(f,player)&&player.a+player.b<f.a+f.b))){
-    hero(p,moving,quiet,t,q);pending=false
+    hero(p,moving,quiet,t,q,settings);pending=false
    }
    if(x< -extent||x>W+extent||y< -extent||y>H+extent+88)continue
    if(house){
@@ -524,7 +571,7 @@ export function draw(p,t,moving,quiet,settings,dt){
    if(o.type==='box'&&!p.found[o.site])marker(x,y-22,t)
   }
   show(rows.length)
-  if(pending)hero(p,moving,quiet,t,q)
+  if(pending)hero(p,moving,quiet,t,q,settings)
  }
  paint(scene.items,!current)
  rect(0,0,W,H,p.z<0?'#08152e50':'#09253b24')

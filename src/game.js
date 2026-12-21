@@ -3,9 +3,9 @@ import {weapons,aimVector,attack,exert} from './combat.js'
 import {clearPath,distance} from './navigation.js'
 import {noise} from './audio.js'
 import {fresh,sites,move,near,use,finishClose,size,rotate,inside} from './world.js'
-import {resize,draw} from './art.js'
+import {resize,draw,cursorDelta} from './art.js'
 import {commands,keyName,rebind,mode,resolve,standard,caption} from './actions.js'
-import {controls} from './input.js'
+import {controls,directedInput} from './input.js'
 import {audio,preferences,save,defaults} from './audio.js'
 const $=id=>document.getElementById(id)
 const hud=$('hud'),panel=$('panel'),stick=$('stick'),act=$('act')
@@ -13,7 +13,7 @@ let p=session(),state='menu',timeout,storageOK=true
 const settings=preferences(),sound=audio(settings)
 const input=controls($,settings,command,setZoom),keys=input.keys
 let mouse=null,touchAim=null,stance=false,debug=false,frameRate=60
-const release=()=>{input.reset();$('attack').className='';mouse=touchAim=null;stance=false;p.aiming=false}
+const release=()=>{input.reset();$('attack').className='';mouse=touchAim=null;stance=false;p.aiming=false;p.aimDirection=null}
 noise.addEventListener('noise',e=>{if(state==='play')hear(p,e.detail)})
 function effect(a,type){
  sound.effect(a,p,type,a!==p&&!clearPath(p,a,p))
@@ -79,6 +79,16 @@ function options(back,tab='Звук',page='ПК'){
  const refresh=()=>options(back,tab,page)
  for(const name of categories)button($('tabs'),name,()=>options(back,name,mobile?'Телефон':'ПК'),name===tab)
  if(tab==='Интерфейс'){
+  note('Боевой интерфейс')
+  for(const [key,title] of [['bars','Здоровье заражённых'],['numbers','Числа урона'],['trails','След оружия'],['impacts','Эффекты попадания']]){
+   const btn=button(wrap,title+(settings[key]?' · вкл':' · выкл'),()=>{
+    settings[key]=!settings[key];persist();refresh()
+   },settings[key])
+   btn.id='combat-'+key
+  }
+  button(wrap,'Частицы · '+['мало','средне','много'][settings.particles],()=>{
+   settings.particles=(settings.particles+1)%3;persist();refresh()
+  }).id='combat-particles'
   note('Режим интерфейса')
   for(const [id,title] of [['auto','Авто'],['desktop','Компьютер'],['mobile','Телефон']]){
    button(wrap,title,()=>{settings.interface=id;adapt();persist();refresh()},settings.interface===id)
@@ -171,7 +181,7 @@ function death(){
  screen('death','<small>Сосны / Конец связи</small><h2>Ты не пережил эту ночь</h2><p>Время · '+Math.floor(s.time/60)+' мин '+Math.floor(s.time%60)+' с<br>Уничтожено · '+s.kills+' &nbsp; Ударов · '+s.attacks+'<br>Пройдено · '+Math.floor(s.distance)+' клеток<br>Детали · '+p.found.filter(Boolean).length+' / 4</p>',[['Новая игра',()=>{p=session(difficulty,weapon);message('');play()}],['Главное меню',()=>{p=session(difficulty,weapon);start()}]])
 }
 function start(){
- screen('menu','<small>Сосны &nbsp; / &nbsp; День 14</small><h1>DEAD<br><b>DISTRICT</b></h1><p>THE INFECTED &nbsp; / &nbsp; Ты больше не один.</p><footer>ALPHA &nbsp; 0.2.0</footer>',[
+ screen('menu','<small>Сосны &nbsp; / &nbsp; День 14</small><h1>DEAD<br><b>DISTRICT</b></h1><p>THE INFECTED &nbsp; / &nbsp; Ты больше не один.</p><footer>ALPHA &nbsp; 0.2.1</footer>',[
  ['Начать поиск →',()=>{p=session(difficulty,weapon);play();message(mobile?'Ищи жёлтые метки. Нажми «Открыть».':'Ищи жёлтые метки. Карта — ['+keyText('map')+']',3200)}],
  ['Условия игры',setup],['Управление',help],['Настройки',()=>options(start)]])
 }
@@ -181,7 +191,7 @@ function help(){
  screen('help','<small>Полевой справочник</small><h2>Первый сигнал</h2><p>Найди четыре детали. Входы со стороны '+['↙','↖','↗','↘'][settings.angle]+'.<br><br>'+guide+'</p>',[['Назад',back],['Управление',()=>options(back,'Управление',mobile?'Телефон':'ПК')]])
 }
 function pause(){
- screen('pause','<small>Сосны / 0.2.0</small><h2>Пауза</h2><p>Прогресс действует до закрытия страницы.</p>',[
+ screen('pause','<small>Сосны / 0.2.1</small><h2>Пауза</h2><p>Прогресс действует до закрытия страницы.</p>',[
  ['Продолжить',play],['Управление',help],['Настройки',()=>options(pause)],
  ['Заново',()=>screen('reset','<h2>Начать сначала?</h2><p>Найденные детали будут потеряны.</p>',[['Отмена',pause],['Начать заново',()=>{p=session();message('');start()}]])]])
 }
@@ -208,14 +218,14 @@ function interact(){
  else message('Найдено · '+sites[o.site].part)
  }
 }
-function command(id){
+function command(id,direction=null){
  if(id==='pause')return state==='play'?pause():['pause','map'].includes(state)?play():undefined
  if(id==='map')return state==='play'?mapView():state==='map'?play():undefined
  if(state!=='play')return
  if(!p.hp)return
  if(id==='attack'||id==='push'){
-  if(mouse&&!mobile)aim(...mouse)
-  if(!attack(p,id==='push')&&!p.swing)message('Переведи дух',700)
+  const dir=direction??touchAim?.dir??(!mobile&&mouse?cursorAim():p.face)
+  if(!attack(p,id==='push',dir)&&!p.swing)message('Переведи дух',700)
  }
  if(id==='act')interact()
  if(id==='ccw'||id==='cw')turn(id==='ccw'?-1:1)
@@ -225,37 +235,44 @@ function command(id){
 for(const [button,id] of Object.entries({map:'map',pause:'pause',left:'ccw',right:'cw',minus:'minus',plus:'plus',reset:'reset'})){
  $(button).onclick=()=>command(id)
 }
-function aim(dx,dy){
- if(Math.hypot(dx,dy)>6)p.face=aimVector(dx,dy,settings.angle)
+function cursorAim(){
+ const delta=cursorDelta(...mouse)
+ return directedInput(delta,settings.angle,p.aimDirection||p.face,5)
 }
-hud.oncontextmenu=e=>e.preventDefault()
+hud.oncontextmenu=e=>{if(e.target===hud)e.preventDefault()}
 hud.addEventListener?.('pointermove',e=>{
- if(e.pointerType==='mouse')mouse=[e.clientX-innerWidth*.5,e.clientY-innerHeight*.56]
+ if(e.target===hud&&e.pointerType==='mouse')mouse=[e.clientX,e.clientY]
 })
 hud.addEventListener?.('mousedown',e=>{
- if(e.target!==hud||e.sourceCapabilities?.firesTouchEvents||!p.hp)return
- mouse=[e.clientX-innerWidth*.5,e.clientY-innerHeight*.56]
- aim(...mouse)
+ if(e.target!==hud||e.sourceCapabilities?.firesTouchEvents||!p.hp||touchAim)return
+ mouse=[e.clientX,e.clientY]
  if(e.button===2)stance=resolve(bindings,'Mouse2')==='stance'
- if(e.button===0)command(resolve(bindings,'Mouse0'))
+ if(e.button===0)command(resolve(bindings,'Mouse0'),cursorAim())
 })
 window.addEventListener('mouseup',e=>{if(e.button===2)stance=false})
-$('push').onpointerdown=e=>{e.preventDefault();command('push')}
+$('push').onpointerdown=e=>{e.preventDefault();command('push',touchAim?.dir||p.face)}
 const hit=$('attack')
 hit.onpointerdown=e=>{
  if(touchAim)return
  e.preventDefault();hit.setPointerCapture(e.pointerId)
- touchAim={id:e.pointerId,x:e.clientX,y:e.clientY,delta:[0,0]}
+ mouse=null
+ touchAim={id:e.pointerId,x:e.clientX,y:e.clientY,dir:p.face}
  hit.className='on'
 }
 hit.onpointermove=e=>{
- if(e.pointerId===touchAim?.id){touchAim.delta=[e.clientX-touchAim.x,e.clientY-touchAim.y];aim(...touchAim.delta)}
+ if(e.pointerId!==touchAim?.id)return
+ const delta=[e.clientX-touchAim.x,e.clientY-touchAim.y]
+ touchAim.dir=directedInput(delta,settings.angle,touchAim.dir)
 }
 hit.onpointerup=e=>{
  if(e.pointerId!==touchAim?.id)return
- hit.onpointermove(e);touchAim=null;mouse=null;hit.className='';command('attack')
+ hit.onpointermove(e)
+ const dir=touchAim.dir
+ touchAim=null;hit.className='';command('attack',dir)
 }
-hit.onpointercancel=hit.onlostpointercapture=()=>{touchAim=null;hit.className=''}
+hit.onpointercancel=hit.onlostpointercapture=e=>{
+ if(e.pointerId===touchAim?.id){touchAim=null;hit.className=''}
+}
 act.onclick=e=>{if(e.detail===0)command('act')}
 window.addEventListener('pointerdown',sound.unlock,true)
 window.addEventListener('keydown',sound.unlock,true)
@@ -303,12 +320,11 @@ function frame(ms){
   const phase=Math.floor(p.step/Math.PI)
   const x=p.x,y=p.y
   p.running=motion.run&&!p.tired&&p.energy>0;p.quiet=quiet;p.rain=settings.rain
+  p.aiming=!!touchAim||!!(mouse&&!mobile&&(stance||keys.has(bindings.stance)))
+  p.aimDirection=touchAim?.dir??(p.aiming?cursorAim():null)
+  if(!p.swing&&p.aimDirection)p.face=p.aimDirection
   moving=move(p,motion.h,motion.v,dt,(p.running?4.5+.008*p.energy:quiet?1.4:3)*(p.hp<30?.88:1),settings.angle)
   exert(p,dt,Math.hypot(x-p.x,y-p.y),p.running)
-  p.aiming=stance||keys.has(bindings.stance)||!!touchAim
-  if(touchAim)aim(...touchAim.delta)
-  else if(mouse&&!mobile&&(p.aiming||p.swing))aim(...mouse)
-  if(p.swing&&!p.swing.dir&&(!mouse||mobile)&&!touchAim)p.face=p.swing.initial
   if(moving&&Math.floor(p.step/Math.PI)!==phase)sound.step(p,quiet?0:p.running?2:1)
   const closed=finishClose(p)
   if(closed){p.revision++;sound.action(closed,p);message('')}

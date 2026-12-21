@@ -19,7 +19,7 @@ export function session(config=rules,weapon=1){
   const x=col+.5,y=row+.5,id=p.foes.length
   if(!free({...p,z},x,y)||!z&&distance(p,{x,y})<6||p.foes.some(a=>a.z===z&&distance(a,{x,y})<1.3))continue
   const type=cfg.sleep&&id%7===2?'sleep':cfg.fast&&id%13===8?'fast':'walker'
-  p.foes.push({x,y,z,id,type,hp:type==='fast'?60:70,face:[0,1],step:0,state:type==='sleep'?'sleep':'idle',
+  p.foes.push({x,y,z,id,type,maxHp:type==='fast'?60:70,hp:type==='fast'?60:70,face:[0,1],step:0,state:type==='sleep'?'sleep':'idle',
    timer:2+random(p)*5,poise:0,sense:id%6*.025,voice:2+random(p)*8,flash:0,path:[],repath:0,memory:0})
  }
  return p
