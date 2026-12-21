@@ -283,7 +283,7 @@ function hero(p,moving,quiet,t,q,settings){
  c.save();c.translate(X,Y)
  if(p.hp===0)c.rotate(Math.min(1,p.dying/.5)*1.48)
  if(p.flash>0)c.translate(Math.sin(t*90)*1.2,0)
- if(fx-fy<0)c.scale(-1,1)
+ if(fx-fy< -1e-8)c.scale(-1,1)
  const swing=moving?Math.sin(p.step):0
  poly('#0c161da8',-9,0,0,-4,10,0,0,4)
  for(const i of [-1,1]){
@@ -323,7 +323,7 @@ function hero(p,moving,quiet,t,q,settings){
  rect(-3.5,-30,2,4,'#30241e')
  for(let i=0;i<5;i++)rect(-2+i,-32+(i%2)*.5,.5,1.5,'#936949')
  rect(-2,-27,1.5,2,'#ae7953')
- if(p.weapon!==undefined)wield(p,q,fx-fy<0?-1:1,settings)
+ if(p.weapon!==undefined)wield(p,q,fx-fy< -1e-8?-1:1,settings)
  c.restore()
 }
 export function cursorDelta(x,y){

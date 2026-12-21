@@ -1,5 +1,5 @@
 import {session,simulate,hear,presets} from './infected.js'
-import {weapons,aimVector,attack,exert} from './combat.js'
+import {weapons,attack,exert} from './combat.js'
 import {clearPath,distance} from './navigation.js'
 import {noise} from './audio.js'
 import {fresh,sites,move,near,use,finishClose,size,rotate,inside} from './world.js'
@@ -236,8 +236,11 @@ for(const [button,id] of Object.entries({map:'map',pause:'pause',left:'ccw',righ
  $(button).onclick=()=>command(id)
 }
 function cursorAim(){
- const delta=cursorDelta(...mouse)
- return directedInput(delta,settings.angle,p.aimDirection||p.face,5)
+ const [x,y]=cursorDelta(...mouse)
+ const lastAim=p.aimDirection||p.face
+ // Ignore the torso and feet. Snap the narrow vertical seam to avoid mirror jitter.
+ if(Math.abs(x)<4.5&&y>=-7&&y<=17)return lastAim
+ return directedInput([Math.abs(x)<1.5?0:x,y],settings.angle,lastAim,5)
 }
 hud.oncontextmenu=e=>{if(e.target===hud)e.preventDefault()}
 hud.addEventListener?.('pointermove',e=>{

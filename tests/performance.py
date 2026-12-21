@@ -1,5 +1,6 @@
 """Compare complete input-to-next-frame intervals in a common browser process."""
 import os,statistics
+from pathlib import Path
 from playwright.sync_api import sync_playwright
 with sync_playwright() as pw:
  b=pw.chromium.launch(channel=os.getenv('TEST_CHANNEL') or None)
@@ -54,9 +55,13 @@ with sync_playwright() as pw:
  assert levels[-1]==levels[-2] and levels[-1]['views']==12
  print('MEMORY 3 passes through all floors',levels)
  ctx.close()
+ print('BENCH Chrome',b.version)
  for count in (10,25,50):
   ctx=b.new_context(viewport={'width':932,'height':430},service_workers='block')
   t=ctx.new_page()
+  # Test-only bridge. The published application exposes no simulation handles.
+  js=Path('src/game.js').read_text()+'\nwindow.actor=()=>p;settings.numbers=true;settings.particles=2'
+  t.route('**/src/game.js',lambda route:route.fulfill(body=js,content_type='text/javascript'))
   t.goto('http://127.0.0.1:8800/dead-district/')
   t.get_by_text('Условия игры',exact=True).click()
   t.locator('#cfg-count').fill(str(count))
@@ -68,17 +73,26 @@ with sync_playwright() as pw:
   stats=t.evaluate("""async()=>{
     const wait=()=>new Promise(requestAnimationFrame)
     const {emitNoise}=await import('./src/audio.js')
+    const {attack}=await import('./src/combat.js')
+    const p=actor()
+    p.x=p.y=16
+    for(let i=0;i<3;i++)Object.assign(p.foes[i],{x:17,y:15.4+i*.6,state:'idle',timer:1})
     emitNoise({x:15.5,y:16.5,z:0},'fight',1,80,1)
     for(let i=0;i<30;i++)await wait()
     let last=performance.now(),start=last,frames=[]
     for(let i=0;i<240;i++){
-     if(i%60===0)document.querySelector('#right').click()
+     if(i%60===0){
+      document.querySelector('#right').click()
+      attack(p,false,[1,0])
+     }
+     p.hp=100
      await wait()
      const now=performance.now()
      frames.push(now-last);last=now
     }
     frames.sort((a,b)=>a-b)
-    return [240000/(last-start),frames[227],frames.at(-1),document.querySelector('#debug').innerText]
+    return [240000/(last-start),frames[227],frames.at(-1),p.foes.filter(a=>a.impact).length,document.querySelector('#debug').innerText]
   }""")
-  print('STRESS FPS p95 max',count,stats,flush=True)
+  print('STRESS FPS p95 max hits',count,stats,flush=True)
+  assert stats[3]>0
   ctx.close()
